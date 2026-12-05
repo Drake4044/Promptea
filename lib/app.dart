@@ -1,0 +1,51 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'state/providers.dart';
+import 'theme/app_theme.dart';
+import 'ui/home_screen.dart';
+import 'ui/login_screen.dart';
+import 'ui/widgets.dart';
+
+class PrompteaApp extends StatelessWidget {
+  const PrompteaApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Promptea',
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(),
+      home: const _AuthGate(),
+    );
+  }
+}
+
+/// Muestra el login o la app según haya sesión.
+class _AuthGate extends ConsumerWidget {
+  const _AuthGate();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(userProvider);
+    final Widget child = user.when(
+      loading: () => const _Splash(key: ValueKey('splash')),
+      error: (e, _) => LoginScreen(key: const ValueKey('login'), error: '$e'),
+      data: (u) => u == null
+          ? const LoginScreen(key: ValueKey('login'))
+          : HomeScreen(key: ValueKey('home-${u.uid}')),
+    );
+    return AnimatedSwitcher(duration: AppDurations.slow, child: child);
+  }
+}
+
+class _Splash extends StatelessWidget {
+  const _Splash({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: AnimatedBackdrop(child: Center(child: PrompteaLogo())),
+    );
+  }
+}

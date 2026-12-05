@@ -1,0 +1,53 @@
+# Compila el APK de Android en los servidores de GitHub.
+# Se ejecuta en cada push a main, o a mano desde la pestaña "Actions".
+# El APK queda para descargar en "Artifacts" al final de cada ejecución.
+name: Construir APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Versión de Flutter
+        run: flutter --version
+
+      - name: Crear carpetas de Android, iOS y web (si faltan)
+        run: |
+          if [ ! -d android ]; then
+            flutter create --org com.martincastro --project-name promptea --platforms android,ios,web .
+          fi
+
+      - name: Instalar paquetes
+        run: flutter pub get
+
+      - name: Revisar el código
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Tests
+        run: flutter test
+
+      - name: Compilar APK
+        run: flutter build apk --release
+
+      - name: Subir el APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: promptea-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
