@@ -13,12 +13,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - uses: subosito/flutter-action@v2
         with:
@@ -32,6 +32,22 @@ jobs:
         run: |
           if [ ! -d android ]; then
             flutter create --org com.martincastro --project-name promptea --platforms android,ios,web .
+          fi
+
+      # La revisión "lintVital" de Android se cuelga con el paquete de
+      # Firebase (error interno de la herramienta, no del código de la app).
+      # La apagamos solo para compilar el APK.
+      - name: Desactivar lintVital de Android
+        run: |
+          if ! grep -q "lintVital" android/build.gradle.kts; then
+            cat >> android/build.gradle.kts <<'GRADLE'
+
+          subprojects {
+              tasks.configureEach {
+                  if (name.startsWith("lintVital")) enabled = false
+              }
+          }
+          GRADLE
           fi
 
       - name: Instalar paquetes
