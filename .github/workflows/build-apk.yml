@@ -63,8 +63,16 @@ jobs:
       - name: Tests
         run: flutter test
 
+      # Siempre la misma clave de firma: así Android deja actualizar la app
+      # sin desinstalarla (ver android-signing/README.md).
+      - name: Usar la clave de firma fija
+        run: |
+          mkdir -p ~/.android
+          cp android-signing/debug.keystore ~/.android/debug.keystore
+
+      # El número de compilación sube en cada APK para que cuente como versión nueva.
       - name: Compilar APK
-        run: flutter build apk --release
+        run: flutter build apk --release --build-number=${{ github.run_number }}
 
       - name: Nombrar el APK con el número de compilación
         run: cp build/app/outputs/flutter-apk/app-release.apk promptea-${{ github.run_number }}.apk
