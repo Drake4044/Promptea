@@ -1,3 +1,5 @@
+import 'firebase_options.dart';
+
 /// Configuración general de Promptea.
 ///
 /// Mientras [useFirebase] sea `false`, la app funciona en **modo local**:
@@ -12,3 +14,7 @@ const bool useFirebase = false;
 /// Dejalo vacío; completalo solo si al iniciar sesión aparece un error
 /// que pide `serverClientId`.
 const String googleServerClientId = '';
+
+/// Firebase se usa solo si está activado y configurado para esta plataforma
+/// (por ahora Android). En las demás, la app sigue en modo local.
+bool get firebaseEnabled => useFirebase && DefaultFirebaseOptions.isSupported;

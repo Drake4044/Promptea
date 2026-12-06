@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
 import '../data/app_store.dart';
@@ -10,7 +11,7 @@ import '../models/task_item.dart';
 
 /// Login: Google + Firebase, o modo local según lib/config.dart.
 final authServiceProvider = Provider<AuthService>(
-  (ref) => useFirebase ? FirebaseAuthService() : LocalAuthService(),
+  (ref) => firebaseEnabled ? FirebaseAuthService() : LocalAuthService(),
 );
 
 final userProvider = StreamProvider<AppUser?>(
@@ -38,12 +39,35 @@ final tasksProvider =
   return store.watchTasks(projectId);
 });
 
-/// Proyecto abierto en la pantalla principal.
+/// Proyecto abierto en la pantalla principal. Se recuerda en el
+/// dispositivo (por usuario), así al volver a abrir la app aparece
+/// el último proyecto en el que estabas trabajando.
 class SelectedProject extends Notifier<String?> {
-  @override
-  String? build() => null;
+  String _key(String uid) => 'promptea.lastProject.$uid';
+  String? _uid;
 
-  void select(String? id) => state = id;
+  @override
+  String? build() {
+    _uid = ref.watch(userProvider).value?.uid;
+    final uid = _uid;
+    if (uid != null) {
+      Future(() async {
+        final prefs = await SharedPreferences.getInstance();
+        final saved = prefs.getString(_key(uid));
+        if (ref.mounted && state == null && saved != null) state = saved;
+      });
+    }
+    return null;
+  }
+
+  void select(String? id) {
+    state = id;
+    final uid = _uid;
+    if (uid == null) return;
+    SharedPreferences.getInstance().then((prefs) {
+      id == null ? prefs.remove(_key(uid)) : prefs.setString(_key(uid), id);
+    });
+  }
 }
 
 final selectedProjectIdProvider =

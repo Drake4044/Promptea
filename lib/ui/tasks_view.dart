@@ -15,26 +15,28 @@ import 'new_task_sheet.dart';
 import 'task_editor_screen.dart';
 import 'widgets.dart';
 
-/// Lista de tareas de un proyecto: generales desplegables con sus
-/// subtareas, tareas sueltas y una sección plegada de completadas.
+/// Lista de tareas de un proyecto, en versión minimalista:
+/// cada tarea muestra solo el círculo para tildar, un punto de color
+/// (azul = cambio, dorado = error), el título y los puntos para moverla.
 class TasksView extends ConsumerStatefulWidget {
-  const TasksView({super.key, required this.project, this.nextButtonKey});
+  const TasksView({super.key, required this.project});
 
   final Project project;
 
-  /// Para que el tutorial pueda señalar el botón "¿Qué sigo?".
-  final GlobalKey? nextButtonKey;
-
   @override
-  ConsumerState<TasksView> createState() => _TasksViewState();
+  ConsumerState<TasksView> createState() => TasksViewState();
 }
 
-class _TasksViewState extends ConsumerState<TasksView> {
+class TasksViewState extends ConsumerState<TasksView> {
   final Set<String> _expanded = {};
   final Map<String, GlobalKey> _itemKeys = {};
   String? _highlightId;
   Timer? _highlightTimer;
   bool _showDone = false;
+
+  /// Orden "optimista": al soltar una tarea se aplica al instante en
+  /// pantalla, sin esperar a que se guarde. Así no parpadea.
+  final Map<String, int> _orderOverride = {};
 
   GlobalKey _keyFor(String id) => _itemKeys.putIfAbsent(id, GlobalKey.new);
 
@@ -46,6 +48,9 @@ class _TasksViewState extends ConsumerState<TasksView> {
 
   AppStore? get _store => ref.read(storeProvider);
 
+  int _order(TaskItem t) => _orderOverride[t.id] ?? t.order;
+  int _byOrder(TaskItem a, TaskItem b) => _order(a).compareTo(_order(b));
+
   /// Tarea nueva: modal por pasos. Tarea existente (o borrador): editor.
   void _openEditor({TaskItem? task, String? parentId}) {
     if (task == null) {
@@ -56,6 +61,19 @@ class _TasksViewState extends ConsumerState<TasksView> {
       project: widget.project,
       task: task,
     )));
+  }
+
+  void _reorder(List<TaskItem> group, int oldIndex, int newIndex,
+      List<TaskItem> after) {
+    final ids = group.map((t) => t.id).toList();
+    ids.insert(newIndex, ids.removeAt(oldIndex));
+    final all = [...ids, ...after.map((t) => t.id)];
+    setState(() {
+      for (var i = 0; i < all.length; i++) {
+        _orderOverride[all[i]] = i;
+      }
+    });
+    _store?.reorderTasks(widget.project.id, all);
   }
 
   Future<void> _toggleDone(TaskItem t) async {
@@ -96,11 +114,13 @@ class _TasksViewState extends ConsumerState<TasksView> {
     return true;
   }
 
-  void _goToNext(List<TaskItem> all) {
+  /// "¿Qué sigo?": baja hasta la próxima tarea pendiente y la ilumina.
+  void goToNext() {
+    final all = ref.read(tasksProvider(widget.project.id)).value ?? const [];
     final next = nextPendingTask(all);
     if (next == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('¡No queda nada pendiente! 🎉')),
+        const SnackBar(content: Text('¡No queda nada pendiente!')),
       );
       return;
     }
@@ -108,7 +128,6 @@ class _TasksViewState extends ConsumerState<TasksView> {
       if (next.parentId != null) _expanded.add(next.parentId!);
       _highlightId = next.id;
     });
-    // Esperamos a que se dibuje (la general puede estar abriéndose).
     Future.delayed(AppDurations.normal, () {
       final ctx = _itemKeys[next.id]?.currentContext;
       if (ctx != null && ctx.mounted) {
@@ -132,16 +151,42 @@ class _TasksViewState extends ConsumerState<TasksView> {
     return async.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(child: Text('Error: $e')),
-      data: (all) => _buildList(all),
+      data: (all) {
+        // Cuando lo guardado ya coincide con el orden optimista, se suelta.
+        _orderOverride.removeWhere((id, order) =>
+            all.any((t) => t.id == id && t.order == order) ||
+            !all.any((t) => t.id == id));
+        return _buildList(all);
+      },
+    );
+  }
+
+  /// Al arrastrar, la tarea "flota" un poco más grande con brillo dorado.
+  Widget _proxy(Widget child, int index, Animation<double> animation) {
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (_, child) {
+        final t = Curves.easeOut.transform(animation.value);
+        return Transform.scale(
+          scale: 1 + 0.03 * t,
+          child: Material(
+            color: Colors.transparent,
+            elevation: 10 * t,
+            shadowColor: AppColors.gold.withValues(alpha: 0.4),
+            borderRadius: BorderRadius.circular(14),
+            child: child,
+          ),
+        );
+      },
     );
   }
 
   Widget _buildList(List<TaskItem> all) {
     final ids = all.map((t) => t.id).toSet();
     bool isTop(TaskItem t) => t.parentId == null || !ids.contains(t.parentId);
-    int byOrder(TaskItem a, TaskItem b) => a.order.compareTo(b.order);
 
-    final top = all.where(isTop).toList()..sort(byOrder);
+    final top = all.where(isTop).toList()..sort(_byOrder);
     final pending = top.where((t) => !t.done).toList();
     final done = top.where((t) => t.done).toList();
     final punctual = all.where((t) => t.isPunctual && !t.draft).toList();
@@ -150,13 +195,7 @@ class _TasksViewState extends ConsumerState<TasksView> {
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
-          child: _Header(
-            project: widget.project,
-            done: doneCount,
-            total: punctual.length,
-            nextKey: widget.nextButtonKey,
-            onNext: () => _goToNext(all),
-          ),
+          child: _Progress(done: doneCount, total: punctual.length),
         ),
         if (all.isEmpty)
           SliverFillRemaining(
@@ -164,31 +203,22 @@ class _TasksViewState extends ConsumerState<TasksView> {
             child: _EmptyTasks(onAdd: () => _openEditor()),
           ),
         SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           sliver: SliverReorderableList(
             itemCount: pending.length,
-            onReorderItem: (oldIndex, newIndex) {
-              final order = pending.map((t) => t.id).toList();
-              order.insert(newIndex, order.removeAt(oldIndex));
-              // El orden de las completadas va después.
-              _store?.reorderTasks(
-                widget.project.id,
-                [...order, ...done.map((t) => t.id)],
-              );
-            },
+            proxyDecorator: _proxy,
+            onReorderItem: (oldIndex, newIndex) =>
+                _reorder(pending, oldIndex, newIndex, done),
             itemBuilder: (context, i) {
               final t = pending[i];
-              return ReorderableDelayedDragStartListener(
+              return Padding(
                 key: ValueKey(t.id),
-                index: i,
+                padding: const EdgeInsets.only(bottom: 8),
                 child: SlideIn(
                   index: i,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: t.isGeneral
-                        ? _generalCard(t, all)
-                        : _taskTile(t, all),
-                  ),
+                  child: t.isGeneral
+                      ? _generalCard(t, all, dragIndex: i)
+                      : _taskTile(t, all, dragIndex: i),
                 ),
               );
             },
@@ -235,7 +265,7 @@ class _TasksViewState extends ConsumerState<TasksView> {
                         for (final t in done)
                           Padding(
                             key: ValueKey('done-${t.id}'),
-                            padding: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.only(bottom: 8),
                             child: t.isGeneral
                                 ? _generalCard(t, all)
                                 : _taskTile(t, all),
@@ -245,15 +275,24 @@ class _TasksViewState extends ConsumerState<TasksView> {
             ),
           ),
         ),
-        // Espacio para que la barra de abajo no tape la última tarea.
-        const SliverToBoxAdapter(child: SizedBox(height: 120)),
+        // Espacio para que la barra y el botón + no tapen la última tarea.
+        const SliverToBoxAdapter(child: SizedBox(height: 140)),
       ],
     );
   }
 
-  Widget _generalCard(TaskItem g, List<TaskItem> all) {
+  /// Puntos para arrastrar: mover la tarea es inmediato, sin mantener apretado.
+  Widget _handle(int index) => ReorderableDragStartListener(
+        index: index,
+        child: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          child: Icon(Icons.drag_indicator, size: 22, color: AppColors.textMuted),
+        ),
+      );
+
+  Widget _generalCard(TaskItem g, List<TaskItem> all, {int? dragIndex}) {
     final children = all.where((c) => c.parentId == g.id).toList()
-      ..sort((a, b) => a.order.compareTo(b.order));
+      ..sort(_byOrder);
     final pendingKids = children.where((c) => !c.done).toList();
     final doneKids = children.where((c) => c.done).toList();
     final countable = children.where((c) => !c.draft).length;
@@ -268,8 +307,10 @@ class _TasksViewState extends ConsumerState<TasksView> {
         key: _keyFor(g.id),
         duration: AppDurations.normal,
         decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
+          color: g.draft
+              ? Colors.black.withValues(alpha: 0.35)
+              : AppColors.surface,
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: highlighted
                 ? AppColors.gold
@@ -280,13 +321,14 @@ class _TasksViewState extends ConsumerState<TasksView> {
         child: Column(
           children: [
             InkWell(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(14),
               onTap: () => setState(() {
                 open ? _expanded.remove(g.id) : _expanded.add(g.id);
               }),
-              onLongPress: null,
+              // Mantener apretado: editar la tarea general.
+              onLongPress: () => _openEditor(task: g),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(6, 8, 4, 8),
+                padding: const EdgeInsets.only(left: 4),
                 child: Row(
                   children: [
                     AnimatedRotation(
@@ -294,45 +336,45 @@ class _TasksViewState extends ConsumerState<TasksView> {
                       duration: AppDurations.normal,
                       curve: Curves.easeOutBack,
                       child: const Padding(
-                        padding: EdgeInsets.all(6),
+                        padding: EdgeInsets.all(8),
                         child: Icon(Icons.chevron_right, color: AppColors.gold),
                       ),
                     ),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            g.title,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              decoration:
-                                  g.done ? TextDecoration.lineThrough : null,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          if (g.draft)
-                            const _DraftLabel()
-                          else
-                            _MiniProgress(
-                              done: doneKids.length,
-                              total: countable,
-                            ),
-                        ],
+                      child: Text(
+                        g.draft ? '${g.title} · borrador' : g.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          fontStyle: g.draft ? FontStyle.italic : null,
+                          color: g.done || g.draft
+                              ? AppColors.textMuted
+                              : AppColors.text,
+                          decoration:
+                              g.done ? TextDecoration.lineThrough : null,
+                        ),
                       ),
                     ),
+                    if (countable > 0)
+                      Text(
+                        '${doneKids.where((c) => !c.draft).length}/$countable',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
                     IconButton(
                       tooltip: 'Agregar subtarea',
+                      visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.add, color: AppColors.blue300),
                       onPressed: () => _openEditor(parentId: g.id),
                     ),
-                    IconButton(
-                      tooltip: 'Editar',
-                      icon: const Icon(Icons.edit_outlined,
-                          size: 20, color: AppColors.textMuted),
-                      onPressed: () => _openEditor(task: g),
-                    ),
+                    if (dragIndex != null)
+                      _handle(dragIndex)
+                    else
+                      const SizedBox(width: 12),
                   ],
                 ),
               ),
@@ -344,37 +386,32 @@ class _TasksViewState extends ConsumerState<TasksView> {
               child: !open
                   ? const SizedBox(width: double.infinity)
                   : Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
                       child: Column(
                         children: [
                           if (children.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: TextButton.icon(
-                                onPressed: () => _openEditor(parentId: g.id),
-                                icon: const Icon(Icons.add),
-                                label: const Text('Agregar la primera subtarea'),
-                              ),
+                            TextButton.icon(
+                              onPressed: () => _openEditor(parentId: g.id),
+                              icon: const Icon(Icons.add),
+                              label: const Text('Agregar subtarea'),
                             ),
                           ReorderableListView.builder(
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
                             buildDefaultDragHandles: false,
+                            proxyDecorator: _proxy,
                             itemCount: pendingKids.length,
-                            onReorderItem: (oldIndex, newIndex) {
-                              final order =
-                                  pendingKids.map((t) => t.id).toList();
-                              order.insert(newIndex, order.removeAt(oldIndex));
-                              _store?.reorderTasks(
-                                widget.project.id,
-                                [...order, ...doneKids.map((t) => t.id)],
-                              );
-                            },
+                            onReorderItem: (oldIndex, newIndex) => _reorder(
+                              pendingKids,
+                              oldIndex,
+                              newIndex,
+                              doneKids,
+                            ),
                             itemBuilder: (_, i) {
                               final c = pendingKids[i];
                               return Padding(
                                 key: ValueKey(c.id),
-                                padding: const EdgeInsets.only(top: 8),
+                                padding: const EdgeInsets.only(top: 6),
                                 child: _taskTile(c, all, dragIndex: i),
                               );
                             },
@@ -382,7 +419,7 @@ class _TasksViewState extends ConsumerState<TasksView> {
                           for (final c in doneKids)
                             Padding(
                               key: ValueKey('kid-done-${c.id}'),
-                              padding: const EdgeInsets.only(top: 8),
+                              padding: const EdgeInsets.only(top: 6),
                               child: _taskTile(c, all),
                             ),
                         ],
@@ -397,11 +434,10 @@ class _TasksViewState extends ConsumerState<TasksView> {
 
   Widget _taskTile(TaskItem t, List<TaskItem> all, {int? dragIndex}) {
     final highlighted = _highlightId == t.id;
-    final isError = t.kind == TaskKind.error;
     final draft = t.draft;
-    final subtitle = isError
-        ? (t.happens.isNotEmpty ? t.happens : t.steps)
-        : t.description;
+    final dotColor = draft
+        ? AppColors.textMuted
+        : (t.kind == TaskKind.error ? AppColors.gold : AppColors.blue300);
 
     return _Swipeable(
       task: t,
@@ -411,8 +447,7 @@ class _TasksViewState extends ConsumerState<TasksView> {
         key: _keyFor(t.id),
         duration: AppDurations.normal,
         decoration: BoxDecoration(
-          // Borrador: caja oscura y casi transparente, para que se note
-          // que la tarea no está terminada.
+          // Borrador: caja oscura y casi transparente (no está terminada).
           color: draft
               ? Colors.black.withValues(alpha: 0.35)
               : AppColors.surfaceHigh.withValues(alpha: t.done ? 0.5 : 1),
@@ -420,9 +455,9 @@ class _TasksViewState extends ConsumerState<TasksView> {
           border: Border.all(
             color: highlighted
                 ? AppColors.gold
-                : draft
+                : (draft
                     ? AppColors.textMuted.withValues(alpha: 0.35)
-                    : AppColors.kindColor(isError).withValues(alpha: 0.25),
+                    : AppColors.border),
             width: highlighted ? 1.6 : 1,
           ),
           boxShadow: highlighted
@@ -437,77 +472,55 @@ class _TasksViewState extends ConsumerState<TasksView> {
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: () => _openEditor(task: t),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 8, 8),
-            child: Row(
-              children: [
-                if (draft)
-                  const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: Icon(Icons.edit_note,
-                        color: AppColors.textMuted, size: 24),
-                  )
-                else
-                  _CheckCircle(done: t.done, onTap: () => _toggleDone(t)),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          KindChip(t.kind),
-                          if (draft) ...[
-                            const SizedBox(width: 6),
-                            const _DraftLabel(),
-                          ],
-                          if (t.sent) ...[
-                            const SizedBox(width: 6),
-                            const Tooltip(
-                              message: 'Ya se usó en un prompt',
-                              child: Icon(Icons.send_rounded,
-                                  size: 14, color: AppColors.gold),
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        t.title,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontStyle: draft ? FontStyle.italic : null,
-                          color: t.done || draft
-                              ? AppColors.textMuted
-                              : AppColors.text,
-                          decoration:
-                              t.done ? TextDecoration.lineThrough : null,
-                        ),
-                      ),
-                      if (subtitle.trim().isNotEmpty)
-                        Text(
-                          subtitle.trim(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                    ],
-                  ),
+          child: Row(
+            children: [
+              if (draft)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Icon(Icons.edit_note,
+                      color: AppColors.textMuted, size: 22),
+                )
+              else
+                _CheckCircle(done: t.done, onTap: () => _toggleDone(t)),
+              Container(
+                width: 7,
+                height: 7,
+                margin: const EdgeInsets.only(right: 10),
+                decoration: BoxDecoration(
+                  color: dotColor,
+                  shape: BoxShape.circle,
                 ),
-                if (dragIndex != null)
-                  ReorderableDragStartListener(
-                    index: dragIndex,
-                    child: const Padding(
-                      padding: EdgeInsets.all(6),
-                      child: Icon(Icons.drag_indicator,
-                          size: 20, color: AppColors.textMuted),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Text(
+                    draft ? '${t.title} · borrador' : t.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      fontStyle: draft ? FontStyle.italic : null,
+                      color: t.done || draft
+                          ? AppColors.textMuted
+                          : AppColors.text,
+                      decoration: t.done ? TextDecoration.lineThrough : null,
                     ),
                   ),
-              ],
-            ),
+                ),
+              ),
+              if (t.sent && !t.done)
+                const Tooltip(
+                  message: 'Ya se usó en un prompt',
+                  child: Icon(Icons.send_rounded,
+                      size: 14, color: AppColors.goldDeep),
+                ),
+              if (dragIndex != null)
+                _handle(dragIndex)
+              else
+                const SizedBox(width: 14),
+            ],
           ),
         ),
       ),
@@ -600,8 +613,8 @@ class _CheckCircle extends StatelessWidget {
             Transform.scale(scale: scale, child: child),
         child: AnimatedContainer(
           duration: AppDurations.normal,
-          width: 24,
-          height: 24,
+          width: 22,
+          height: 22,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: done ? AppColors.gold : Colors.transparent,
@@ -609,17 +622,9 @@ class _CheckCircle extends StatelessWidget {
               color: done ? AppColors.gold : AppColors.textMuted,
               width: 2,
             ),
-            boxShadow: done
-                ? [
-                    BoxShadow(
-                      color: AppColors.gold.withValues(alpha: 0.5),
-                      blurRadius: 10,
-                    ),
-                  ]
-                : null,
           ),
           child: done
-              ? const Icon(Icons.check, size: 16, color: AppColors.background)
+              ? const Icon(Icons.check, size: 14, color: AppColors.background)
               : null,
         ),
       ),
@@ -627,113 +632,40 @@ class _CheckCircle extends StatelessWidget {
   }
 }
 
-class _MiniProgress extends StatelessWidget {
-  const _MiniProgress({required this.done, required this.total});
+/// Avance del proyecto: una barra fina y el conteo. Nada más.
+class _Progress extends StatelessWidget {
+  const _Progress({required this.done, required this.total});
   final int done;
   final int total;
-
-  @override
-  Widget build(BuildContext context) {
-    final value = total == 0 ? 0.0 : done / total;
-    return Row(
-      children: [
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: value),
-              duration: AppDurations.slow,
-              curve: Curves.easeOutCubic,
-              builder: (_, v, _) => LinearProgressIndicator(
-                value: v,
-                minHeight: 4,
-                backgroundColor: AppColors.border,
-                color: AppColors.gold,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          '$done/$total',
-          style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-        ),
-      ],
-    );
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.project,
-    required this.done,
-    required this.total,
-    required this.onNext,
-    this.nextKey,
-  });
-
-  final Project project;
-  final int done;
-  final int total;
-  final VoidCallback onNext;
-  final GlobalKey? nextKey;
 
   @override
   Widget build(BuildContext context) {
     final value = total == 0 ? 0.0 : done / total;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      // Más aire entre la barra de arriba y las tareas.
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+      child: Row(
         children: [
-          if (project.context.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                project.context,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: AppColors.textMuted),
-              ),
-            ),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      total == 0
-                          ? 'Sin tareas todavía'
-                          : '$done de $total tareas hechas',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: TweenAnimationBuilder<double>(
-                        tween: Tween(end: value),
-                        duration: const Duration(milliseconds: 900),
-                        curve: Curves.easeOutCubic,
-                        builder: (_, v, _) => LinearProgressIndicator(
-                          value: v,
-                          minHeight: 8,
-                          backgroundColor: AppColors.border,
-                          color: AppColors.blue500,
-                        ),
-                      ),
-                    ),
-                  ],
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: value),
+                duration: const Duration(milliseconds: 900),
+                curve: Curves.easeOutCubic,
+                builder: (_, v, _) => LinearProgressIndicator(
+                  value: v,
+                  minHeight: 4,
+                  backgroundColor: AppColors.border,
+                  color: AppColors.gold,
                 ),
               ),
-              const SizedBox(width: 14),
-              OutlinedButton.icon(
-                key: nextKey,
-                onPressed: onNext,
-                icon: const Icon(Icons.bolt),
-                label: const Text('¿Qué sigo?'),
-              ),
-            ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            '$done/$total',
+            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
           ),
         ],
       ),
@@ -752,10 +684,10 @@ class _EmptyTasks extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.checklist_rtl, size: 64, color: AppColors.blue700),
+            const Icon(Icons.checklist_rtl, size: 56, color: AppColors.blue700),
             const SizedBox(height: 12),
             const Text(
-              'Este proyecto no tiene tareas.',
+              'Sin tareas todavía.',
               style: TextStyle(color: AppColors.textMuted),
             ),
             const SizedBox(height: 16),
@@ -766,25 +698,6 @@ class _EmptyTasks extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _DraftLabel extends StatelessWidget {
-  const _DraftLabel();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.textMuted.withValues(alpha: 0.6)),
-      ),
-      child: const Text(
-        'Borrador · tocá para terminar',
-        style: TextStyle(fontSize: 11, color: AppColors.textMuted),
       ),
     );
   }

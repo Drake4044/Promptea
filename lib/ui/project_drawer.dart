@@ -131,7 +131,6 @@ class ProjectDrawer extends ConsumerWidget {
                 title: const Text('Cerrar sesión'),
                 onTap: () async {
                   Navigator.of(context).pop();
-                  ref.read(selectedProjectIdProvider.notifier).select(null);
                   await ref.read(authServiceProvider).signOut();
                 },
               ),

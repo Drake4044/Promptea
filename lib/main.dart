@@ -10,7 +10,7 @@ import 'firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  if (useFirebase) {
+  if (firebaseEnabled) {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );

@@ -52,6 +52,12 @@ class LocalStore implements AppStore {
     _changes.add(null);
   }
 
+  /// Todo lo guardado en el dispositivo (para pasarlo a la nube).
+  Future<(List<Project>, List<TaskItem>)> readAll() async {
+    await _ready;
+    return (_projectList(), _tasks.values.toList());
+  }
+
   List<Project> _projectList() =>
       _projects.values.toList()..sort((a, b) => a.order.compareTo(b.order));
 

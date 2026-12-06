@@ -7,6 +7,8 @@
 import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 
 class DefaultFirebaseOptions {
+  static bool get isSupported => false;
+
   static FirebaseOptions get currentPlatform {
     throw UnsupportedError(
       'Firebase todavía no está configurado. Corré `flutterfire configure` '

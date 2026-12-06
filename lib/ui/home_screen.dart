@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/migration.dart';
 import '../state/providers.dart';
 import '../theme/app_theme.dart';
 import 'dialogs.dart';
@@ -25,6 +26,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   final _menuKey = GlobalKey();
   final _listKey = GlobalKey();
   final _nextKey = GlobalKey();
+  // Una key por proyecto: al cambiar de proyecto la lista arranca de nuevo.
+  final Map<String, GlobalKey<TasksViewState>> _tasksKeys = {};
   final _addKey = GlobalKey();
   final _generateKey = GlobalKey();
   bool _showTutorial = false;
@@ -36,6 +39,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Future<void> _maybeStartTutorial() async {
+    // Primera vez con Google: subir lo que había en modo local.
+    final user = ref.read(userProvider).value;
+    final store = ref.read(storeProvider);
+    if (user != null && !user.isLocal && store != null) {
+      final count = await migrateLocalToCloud(store, user.uid);
+      if (count > 0 && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(count == 1
+              ? 'Subimos tu proyecto a tu cuenta.'
+              : 'Subimos tus $count proyectos a tu cuenta.'),
+        ));
+      }
+    }
     if (await tutorialSeen()) return;
     await _startTutorial();
   }
@@ -85,7 +101,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         target: _listKey,
         title: 'Tus tareas',
         text: 'Las generales agrupan subtareas: tocalas para desplegarlas. '
-            'Mantené apretado para reordenar. Deslizá a la derecha para '
+            'Movelas con los puntos ⋮⋮ de la derecha. Deslizá a la derecha para '
             'completar y a la izquierda para borrar.',
       ),
       TutorialStep(
@@ -146,15 +162,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             actions: [
               if (project != null)
                 IconButton(
-                  tooltip: 'Editar proyecto',
-                  icon: const Icon(Icons.tune, color: AppColors.textMuted),
-                  onPressed: () async {
-                    final store = ref.read(storeProvider);
-                    final p =
-                        await showProjectDialog(context, project: project);
-                    if (p != null) await store?.saveProject(p);
-                  },
+                  key: _nextKey,
+                  tooltip: '¿Qué sigo?',
+                  icon: const Icon(Icons.bolt_rounded, color: AppColors.gold),
+                  onPressed: () =>
+                      _tasksKeys[project.id]?.currentState?.goToNext(),
                 ),
+              const SizedBox(width: 4),
             ],
           ),
           // Al cambiar de proyecto, TasksView se crea de nuevo (por su key)
@@ -167,9 +181,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 : Container(
                     key: _listKey,
                     child: TasksView(
-                      key: ValueKey(project.id),
+                      key: _tasksKeys.putIfAbsent(
+                        project.id,
+                        GlobalKey<TasksViewState>.new,
+                      ),
                       project: project,
-                      nextButtonKey: _nextKey,
                     ),
                   ),
           ),
