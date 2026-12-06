@@ -82,6 +82,15 @@ void main() {
       expect(nextPendingTask(all)?.id, 'suelta');
     });
 
+    test('saltea borradores', () {
+      final all = [
+        const TaskItem(id: 'b', projectId: 'p', kind: TaskKind.change,
+            title: 'b', order: 0, draft: true),
+        t('ok', TaskKind.change, order: 1),
+      ];
+      expect(nextPendingTask(all)?.id, 'ok');
+    });
+
     test('todo completado: null', () {
       expect(nextPendingTask([t('a', TaskKind.change, done: true)]), isNull);
     });

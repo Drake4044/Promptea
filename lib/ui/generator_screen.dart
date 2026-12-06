@@ -48,8 +48,10 @@ class _GeneratorScreenState extends ConsumerState<GeneratorScreen> {
     final ordered = orderedTasks(all);
     final byId = {for (final t in all) t.id: t};
 
-    // Solo se eligen tareas puntuales pendientes.
-    final pending = ordered.where((t) => t.isPunctual && !t.done).toList();
+    // Solo se eligen tareas puntuales pendientes (los borradores no).
+    final pending = ordered
+        .where((t) => t.isPunctual && !t.done && !t.draft)
+        .toList();
     final chosen = pending.where((t) => _selected.contains(t.id)).toList();
     final generals = <TaskItem>[];
     for (final t in chosen) {
@@ -72,7 +74,7 @@ class _GeneratorScreenState extends ConsumerState<GeneratorScreen> {
     final rows = <Widget>[];
     var index = 0;
     for (final t in ordered) {
-      if (t.done) continue;
+      if (t.done || t.draft) continue;
       if (t.isGeneral) {
         final kids = pending.where((k) => k.parentId == t.id).toList();
         if (kids.isEmpty) continue;

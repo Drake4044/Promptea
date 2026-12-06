@@ -10,6 +10,8 @@ import '../prompt/next_task.dart';
 import '../state/providers.dart';
 import '../theme/app_theme.dart';
 import 'dialogs.dart';
+import 'feedback.dart';
+import 'new_task_sheet.dart';
 import 'task_editor_screen.dart';
 import 'widgets.dart';
 
@@ -44,12 +46,15 @@ class _TasksViewState extends ConsumerState<TasksView> {
 
   AppStore? get _store => ref.read(storeProvider);
 
-  void _openEditor({TaskItem? task, String? parentId, TaskKind? kind}) {
+  /// Tarea nueva: modal por pasos. Tarea existente (o borrador): editor.
+  void _openEditor({TaskItem? task, String? parentId}) {
+    if (task == null) {
+      showNewTaskSheet(context, ref, project: widget.project, parentId: parentId);
+      return;
+    }
     Navigator.of(context).push(slideRoute(TaskEditorScreen(
       project: widget.project,
       task: task,
-      initialParentId: parentId,
-      initialKind: kind,
     )));
   }
 
@@ -71,6 +76,8 @@ class _TasksViewState extends ConsumerState<TasksView> {
       if (!ok) return false;
     }
     await store.deleteTask(t);
+    if (!mounted) return true;
+    await showResultFlash(context, success: false, message: 'Tarea borrada');
     if (!mounted) return true;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -137,7 +144,7 @@ class _TasksViewState extends ConsumerState<TasksView> {
     final top = all.where(isTop).toList()..sort(byOrder);
     final pending = top.where((t) => !t.done).toList();
     final done = top.where((t) => t.done).toList();
-    final punctual = all.where((t) => t.isPunctual).toList();
+    final punctual = all.where((t) => t.isPunctual && !t.draft).toList();
     final doneCount = punctual.where((t) => t.done).length;
 
     return CustomScrollView(
@@ -250,6 +257,7 @@ class _TasksViewState extends ConsumerState<TasksView> {
       ..sort((a, b) => a.order.compareTo(b.order));
     final pendingKids = children.where((c) => !c.done).toList();
     final doneKids = children.where((c) => c.done).toList();
+    final countable = children.where((c) => !c.draft).length;
     final open = _expanded.contains(g.id);
     final highlighted = _highlightId == g.id;
 
@@ -305,10 +313,13 @@ class _TasksViewState extends ConsumerState<TasksView> {
                             ),
                           ),
                           const SizedBox(height: 4),
-                          _MiniProgress(
-                            done: doneKids.length,
-                            total: children.length,
-                          ),
+                          if (g.draft)
+                            const _DraftLabel()
+                          else
+                            _MiniProgress(
+                              done: doneKids.length,
+                              total: countable,
+                            ),
                         ],
                       ),
                     ),
@@ -389,6 +400,7 @@ class _TasksViewState extends ConsumerState<TasksView> {
   Widget _taskTile(TaskItem t, List<TaskItem> all, {int? dragIndex}) {
     final highlighted = _highlightId == t.id;
     final isError = t.kind == TaskKind.error;
+    final draft = t.draft;
     final subtitle = isError
         ? (t.happens.isNotEmpty ? t.happens : t.steps)
         : t.description;
@@ -401,12 +413,18 @@ class _TasksViewState extends ConsumerState<TasksView> {
         key: _keyFor(t.id),
         duration: AppDurations.normal,
         decoration: BoxDecoration(
-          color: AppColors.surfaceHigh.withValues(alpha: t.done ? 0.5 : 1),
+          // Borrador: caja oscura y casi transparente, para que se note
+          // que la tarea no está terminada.
+          color: draft
+              ? Colors.black.withValues(alpha: 0.35)
+              : AppColors.surfaceHigh.withValues(alpha: t.done ? 0.5 : 1),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: highlighted
                 ? AppColors.gold
-                : AppColors.kindColor(isError).withValues(alpha: 0.25),
+                : draft
+                    ? AppColors.textMuted.withValues(alpha: 0.35)
+                    : AppColors.kindColor(isError).withValues(alpha: 0.25),
             width: highlighted ? 1.6 : 1,
           ),
           boxShadow: highlighted
@@ -425,7 +443,14 @@ class _TasksViewState extends ConsumerState<TasksView> {
             padding: const EdgeInsets.fromLTRB(4, 8, 8, 8),
             child: Row(
               children: [
-                _CheckCircle(done: t.done, onTap: () => _toggleDone(t)),
+                if (draft)
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Icon(Icons.edit_note,
+                        color: AppColors.textMuted, size: 24),
+                  )
+                else
+                  _CheckCircle(done: t.done, onTap: () => _toggleDone(t)),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Column(
@@ -434,6 +459,10 @@ class _TasksViewState extends ConsumerState<TasksView> {
                       Row(
                         children: [
                           KindChip(t.kind),
+                          if (draft) ...[
+                            const SizedBox(width: 6),
+                            const _DraftLabel(),
+                          ],
                           if (t.sent) ...[
                             const SizedBox(width: 6),
                             const Tooltip(
@@ -449,7 +478,10 @@ class _TasksViewState extends ConsumerState<TasksView> {
                         t.title,
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
-                          color: t.done ? AppColors.textMuted : AppColors.text,
+                          fontStyle: draft ? FontStyle.italic : null,
+                          color: t.done || draft
+                              ? AppColors.textMuted
+                              : AppColors.text,
                           decoration:
                               t.done ? TextDecoration.lineThrough : null,
                         ),
@@ -523,6 +555,10 @@ class _Swipeable extends StatelessWidget {
 
     return Dismissible(
       key: ValueKey('swipe-${task.id}-${task.done}'),
+      // Un borrador no se completa: primero hay que terminarlo.
+      direction: task.draft
+          ? DismissDirection.endToStart
+          : DismissDirection.horizontal,
       background: bg(
         AppColors.success,
         task.done ? Icons.undo : Icons.check_circle,
@@ -732,6 +768,25 @@ class _EmptyTasks extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _DraftLabel extends StatelessWidget {
+  const _DraftLabel();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.textMuted.withValues(alpha: 0.6)),
+      ),
+      child: const Text(
+        'Borrador · tocá para terminar',
+        style: TextStyle(fontSize: 11, color: AppColors.textMuted),
       ),
     );
   }

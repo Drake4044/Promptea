@@ -28,6 +28,7 @@ class TaskItem {
     this.order = 0,
     this.done = false,
     this.sent = false,
+    this.draft = false,
   });
 
   final String id;
@@ -63,6 +64,10 @@ class TaskItem {
   /// Se usó en un prompt generado.
   final bool sent;
 
+  /// Se empezó a crear y no se terminó. No entra en el generador
+  /// ni en "¿Qué sigo?" hasta completarla.
+  final bool draft;
+
   bool get isGeneral => kind == TaskKind.general;
   bool get isPunctual => kind != TaskKind.general;
 
@@ -80,6 +85,7 @@ class TaskItem {
     int? order,
     bool? done,
     bool? sent,
+    bool? draft,
   }) {
     return TaskItem(
       id: id,
@@ -96,6 +102,7 @@ class TaskItem {
       order: order ?? this.order,
       done: done ?? this.done,
       sent: sent ?? this.sent,
+      draft: draft ?? this.draft,
     );
   }
 
@@ -113,6 +120,7 @@ class TaskItem {
         'order': order,
         'done': done,
         'sent': sent,
+        'draft': draft,
       };
 
   factory TaskItem.fromMap(String id, Map<String, dynamic> map) {
@@ -137,6 +145,7 @@ class TaskItem {
       order: (map['order'] as num?)?.toInt() ?? 0,
       done: (map['done'] as bool?) ?? false,
       sent: (map['sent'] as bool?) ?? false,
+      draft: (map['draft'] as bool?) ?? false,
     );
   }
 }

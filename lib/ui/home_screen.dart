@@ -5,8 +5,8 @@ import '../state/providers.dart';
 import '../theme/app_theme.dart';
 import 'dialogs.dart';
 import 'generator_screen.dart';
+import 'new_task_sheet.dart';
 import 'project_drawer.dart';
-import 'task_editor_screen.dart';
 import 'tasks_view.dart';
 import 'tutorial.dart';
 import 'widgets.dart';
@@ -91,8 +91,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       TutorialStep(
         target: _addKey,
         title: 'Creá una tarea',
-        text: 'Elegí si es un Cambio o un Error. Cada tipo te pide solo lo '
-            'justo, con ejemplos, y ves en vivo cómo queda en el prompt.',
+        text: 'Con este botón creás una tarea en pocos pasos. Escribí y tocá '
+            '✓ (o Enter) para crearla. Si salís sin terminar, queda como '
+            'borrador.',
       ),
       TutorialStep(
         target: _nextKey,
@@ -172,14 +173,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                   ),
           ),
+          // Botón "Nueva tarea": dorado, suelto, arriba a la derecha de la barra.
+          floatingActionButton: project == null
+              ? null
+              : SlideIn(
+                  index: 2,
+                  offset: const Offset(0, 1.2),
+                  child: FloatingActionButton(
+                    key: _addKey,
+                    tooltip: 'Nueva tarea',
+                    onPressed: () =>
+                        showNewTaskSheet(context, ref, project: project),
+                    backgroundColor: AppColors.gold,
+                    foregroundColor: AppColors.background,
+                    shape: const CircleBorder(),
+                    child: const Icon(Icons.add_rounded, size: 32),
+                  ),
+                ),
+          floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
           bottomNavigationBar: project == null
               ? null
               : _BottomActions(
-                  addKey: _addKey,
                   generateKey: _generateKey,
-                  onAdd: () => Navigator.of(context).push(
-                    slideRoute(TaskEditorScreen(project: project)),
-                  ),
                   onGenerate: () => Navigator.of(context).push(
                     slideRoute(GeneratorScreen(project: project)),
                   ),
@@ -195,16 +210,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 }
 
 class _BottomActions extends StatelessWidget {
-  const _BottomActions({
-    required this.addKey,
-    required this.generateKey,
-    required this.onAdd,
-    required this.onGenerate,
-  });
+  const _BottomActions({required this.generateKey, required this.onGenerate});
 
-  final GlobalKey addKey;
   final GlobalKey generateKey;
-  final VoidCallback onAdd;
   final VoidCallback onGenerate;
 
   @override
@@ -229,22 +237,6 @@ class _BottomActions extends StatelessWidget {
           ),
           child: Row(
             children: [
-              SizedBox(
-                key: addKey,
-                height: 52,
-                width: 52,
-                child: FilledButton(
-                  onPressed: onAdd,
-                  style: FilledButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    backgroundColor: AppColors.surfaceHigh,
-                    foregroundColor: AppColors.gold,
-                    side: const BorderSide(color: AppColors.goldDeep),
-                  ),
-                  child: const Icon(Icons.add, size: 28),
-                ),
-              ),
-              const SizedBox(width: 10),
               Expanded(
                 child: SizedBox(
                   key: generateKey,

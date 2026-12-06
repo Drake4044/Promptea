@@ -8,6 +8,7 @@ import '../prompt/prompt_builder.dart';
 import '../state/providers.dart';
 import '../theme/app_theme.dart';
 import 'dialogs.dart';
+import 'feedback.dart';
 import 'widgets.dart';
 
 /// Crear o editar una tarea. Los campos cambian según el tipo, cada uno
@@ -43,8 +44,72 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
   final _newCapture = TextEditingController();
   late List<String> _captures = [...?widget.task?.captures];
   String? _titleError;
+  bool _leaving = false;
 
   bool get _editing => widget.task != null;
+
+  /// Hay cambios sin guardar respecto de la tarea original.
+  bool get _isDirty {
+    final o = widget.task;
+    if (o == null) {
+      return [_title, _description, _steps, _happens, _should, _details]
+              .any((c) => c.text.trim().isNotEmpty) ||
+          _captures.isNotEmpty;
+    }
+    return o.kind != _kind ||
+        o.parentId != (_kind == TaskKind.general ? null : _parentId) ||
+        o.title != _title.text.trim() ||
+        o.description != _description.text.trim() ||
+        o.steps != _steps.text.trim() ||
+        o.happens != _happens.text.trim() ||
+        o.should != _should.text.trim() ||
+        o.details != _details.text.trim() ||
+        o.captures.join('\n') != _captures.join('\n');
+  }
+
+  /// Al salir con cambios: guardar, descartar o seguir editando.
+  Future<void> _confirmLeave(List<TaskItem> all) async {
+    final choice = await showAnimatedDialog<String>(
+      context,
+      AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: AppColors.goldDeep, width: 0.6),
+        ),
+        title: const Text('¿Guardar los cambios?'),
+        content: const Text('Modificaste esta tarea y no la guardaste.'),
+        actions: [
+          Builder(
+            builder: (ctx) => TextButton(
+              onPressed: () => Navigator.of(ctx).pop('stay'),
+              child: const Text('Seguir editando'),
+            ),
+          ),
+          Builder(
+            builder: (ctx) => TextButton(
+              style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+              onPressed: () => Navigator.of(ctx).pop('discard'),
+              child: const Text('Descartar'),
+            ),
+          ),
+          Builder(
+            builder: (ctx) => FilledButton(
+              onPressed: () => Navigator.of(ctx).pop('save'),
+              child: const Text('Guardar'),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (choice == 'save') {
+      await _save(all);
+    } else if (choice == 'discard') {
+      setState(() => _leaving = true);
+      Navigator.of(context).pop();
+    }
+  }
 
   @override
   void initState() {
@@ -119,9 +184,19 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
           : siblings.map((t) => t.order).reduce((a, b) => a > b ? a : b) + 1;
     }
 
-    final task = _draft(order).copyWith(order: order);
+    // Al guardar, un borrador pasa a ser una tarea terminada.
+    final wasDraft = widget.task?.draft ?? false;
+    final task = _draft(order).copyWith(order: order, draft: false);
     await store.saveTask(task);
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    setState(() => _leaving = true);
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    showResultFlash(
+      navigator.context,
+      success: true,
+      message: !_editing || wasDraft ? '¡Tarea creada!' : 'Cambios guardados',
+    );
   }
 
   Future<void> _delete(List<TaskItem> all) async {
@@ -138,7 +213,11 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
     );
     if (!ok) return;
     await store.deleteTask(task);
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    setState(() => _leaving = true);
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    showResultFlash(navigator.context, success: false, message: 'Tarea borrada');
   }
 
   void _insertArrow() {
@@ -187,9 +266,30 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
           ),
         );
 
-    return Scaffold(
+    final isDraft = widget.task?.draft ?? false;
+    return PopScope(
+      canPop: _leaving || !_isDirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmLeave(all);
+      },
+      child: Scaffold(
+      // Botón Guardar flotante: sube con el teclado, siempre a mano.
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _save(all),
+        backgroundColor: AppColors.gold,
+        foregroundColor: AppColors.background,
+        icon: const Icon(Icons.check_rounded),
+        label: Text(
+          isDraft ? 'Terminar' : (_editing ? 'Guardar' : 'Crear'),
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+      ),
       appBar: AppBar(
-        title: Text(_editing ? 'Editar tarea' : 'Nueva tarea'),
+        title: Text(
+          isDraft
+              ? 'Terminar borrador'
+              : (_editing ? 'Editar tarea' : 'Nueva tarea'),
+        ),
         actions: [
           if (_editing)
             IconButton(
@@ -206,7 +306,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
       ),
       body: AnimatedBackdrop(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
           children: [
             field(
               SegmentedButton<TaskKind>(
@@ -372,17 +472,12 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                 ),
               )),
             ],
-            SlideIn(
-              index: i++,
-              child: FilledButton.icon(
-                onPressed: () => _save(all),
-                icon: const Icon(Icons.check),
-                label: Text(_editing ? 'Guardar cambios' : 'Crear tarea'),
-              ),
-            ),
+            // Espacio para que el botón flotante no tape el último campo.
+            const SizedBox(height: 72),
           ],
         ),
       ),
+    ),
     );
   }
 }

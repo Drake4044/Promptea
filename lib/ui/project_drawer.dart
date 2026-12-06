@@ -158,7 +158,7 @@ class _ProjectTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tasks = ref.watch(tasksProvider(project.id)).value ?? const [];
-    final punctual = tasks.where((t) => t.isPunctual).toList();
+    final punctual = tasks.where((t) => t.isPunctual && !t.draft).toList();
     final done = punctual.where((t) => t.done).length;
     final store = ref.watch(storeProvider);
 

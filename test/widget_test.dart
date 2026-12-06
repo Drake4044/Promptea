@@ -23,6 +23,7 @@ void main() {
       order: 3,
       done: true,
       sent: true,
+      draft: true,
     );
     final copy = TaskItem.fromMap('t1', original.toMap());
     expect(copy.toMap(), original.toMap());
@@ -35,6 +36,7 @@ void main() {
     expect(t.details, '');
     expect(t.parentId, isNull);
     expect(t.done, isFalse);
+    expect(t.draft, isFalse);
   });
 
   test('Project: ida y vuelta', () {
