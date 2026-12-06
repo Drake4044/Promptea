@@ -87,10 +87,9 @@ class ProjectDrawer extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       buildDefaultDragHandles: false,
                       itemCount: projects.length,
-                      onReorder: (oldIndex, newIndex) {
+                      onReorderItem: (oldIndex, newIndex) {
                         if (store == null) return;
                         final ids = projects.map((p) => p.id).toList();
-                        if (newIndex > oldIndex) newIndex -= 1;
                         ids.insert(newIndex, ids.removeAt(oldIndex));
                         store.reorderProjects(ids);
                       },

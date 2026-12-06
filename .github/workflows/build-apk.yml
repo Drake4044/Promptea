@@ -8,6 +8,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Permiso para publicar cada APK en la sección Releases del repo.
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -62,8 +66,22 @@ jobs:
       - name: Compilar APK
         run: flutter build apk --release
 
-      - name: Subir el APK
+      - name: Nombrar el APK con el número de compilación
+        run: cp build/app/outputs/flutter-apk/app-release.apk promptea-${{ github.run_number }}.apk
+
+      - name: Subir el APK (Artifacts)
         uses: actions/upload-artifact@v4
         with:
           name: promptea-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: promptea-${{ github.run_number }}.apk
+
+      # Cada APK queda en Releases para bajarlo directo desde el celular:
+      # https://github.com/Drake4044/Promptea/releases/latest
+      - name: Publicar en Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Promptea ${{ github.run_number }}
+          body: ${{ github.event.head_commit.message }}
+          files: promptea-${{ github.run_number }}.apk
+          make_latest: true

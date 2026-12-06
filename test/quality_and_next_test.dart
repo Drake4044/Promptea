@@ -30,7 +30,7 @@ void main() {
   group('checkQuality', () {
     test('error sin Pasa ni Pasos', () {
       final w = checkQuality(
-        projectContext: 'Pulso',
+        projectContext: 'Promptea: app Flutter con Firebase',
         tasks: [t('e', TaskKind.error)],
       );
       expect(w.map((e) => e.message), [
@@ -42,10 +42,49 @@ void main() {
 
     test('cambio con más de 2 oraciones', () {
       final w = checkQuality(
-        projectContext: 'Pulso',
+        projectContext: 'Promptea: app Flutter con Firebase',
         tasks: [t('c', TaskKind.change, description: 'Uno. Dos. Tres.')],
       );
       expect(w.single.message, '¿Son varias ideas? Probá dividir este cambio.');
+    });
+
+    test('contexto muy corto', () {
+      final w = checkQuality(projectContext: 'Organiza tareas', tasks: const []);
+      expect(w.single.message,
+          'El contexto es muy corto: decí qué app es y con qué está hecha.');
+    });
+
+    test('cambio repetido con las mismas palabras', () {
+      final w = checkQuality(projectContext: 'Promptea: app Flutter con Firebase', tasks: [
+        t('a', TaskKind.change,
+            description: 'Botón dorado flotante para crear tareas rápido.'),
+        t('b', TaskKind.change,
+            description: 'Botón flotante dorado para crear tareas.'),
+      ]);
+      expect(w.single.message, 'Se parece al cambio 1: ¿se pueden unir en uno?');
+      expect(w.single.taskNumber, 2);
+    });
+
+    test('posición sin captura', () {
+      final w = checkQuality(projectContext: 'Promptea: app Flutter con Firebase', tasks: [
+        t('a', TaskKind.change, description: 'Mover el botón arriba a la derecha.'),
+      ]);
+      expect(w.single.message,
+          'Dice "arriba": sumá una captura marcando el lugar.');
+    });
+
+    test('posición con captura no avisa', () {
+      final w = checkQuality(projectContext: 'Promptea: app Flutter con Firebase', tasks: [
+        TaskItem(
+          id: 'a',
+          projectId: 'p',
+          kind: TaskKind.change,
+          title: 'a',
+          description: 'Mover el botón arriba.',
+          captures: const ['captura con el lugar marcado'],
+        ),
+      ]);
+      expect(w, isEmpty);
     });
 
     test('contexto vacío es un aviso general', () {
@@ -55,7 +94,7 @@ void main() {
     });
 
     test('todo bien: sin avisos', () {
-      final w = checkQuality(projectContext: 'Pulso', tasks: [
+      final w = checkQuality(projectContext: 'Promptea: app Flutter con Firebase', tasks: [
         t('c', TaskKind.change, description: 'Cambiar el color.'),
         t('e', TaskKind.error, steps: 'a → b', happens: 'se cierra'),
       ]);

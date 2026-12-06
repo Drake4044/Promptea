@@ -167,9 +167,8 @@ class _TasksViewState extends ConsumerState<TasksView> {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           sliver: SliverReorderableList(
             itemCount: pending.length,
-            onReorder: (oldIndex, newIndex) {
+            onReorderItem: (oldIndex, newIndex) {
               final order = pending.map((t) => t.id).toList();
-              if (newIndex > oldIndex) newIndex -= 1;
               order.insert(newIndex, order.removeAt(oldIndex));
               // El orden de las completadas va después.
               _store?.reorderTasks(
@@ -362,10 +361,9 @@ class _TasksViewState extends ConsumerState<TasksView> {
                             physics: const NeverScrollableScrollPhysics(),
                             buildDefaultDragHandles: false,
                             itemCount: pendingKids.length,
-                            onReorder: (oldIndex, newIndex) {
+                            onReorderItem: (oldIndex, newIndex) {
                               final order =
                                   pendingKids.map((t) => t.id).toList();
-                              if (newIndex > oldIndex) newIndex -= 1;
                               order.insert(newIndex, order.removeAt(oldIndex));
                               _store?.reorderTasks(
                                 widget.project.id,
