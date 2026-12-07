@@ -180,12 +180,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     : _NoProjects(onCreate: _createProject))
                 : Container(
                     key: _listKey,
-                    child: TasksView(
-                      key: _tasksKeys.putIfAbsent(
-                        project.id,
-                        GlobalKey<TasksViewState>.new,
+                    // Al cambiar de proyecto, la lista vieja se va y la
+                    // nueva entra deslizándose.
+                    child: AnimatedSwitcher(
+                      duration: AppDurations.normal,
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, anim) => FadeTransition(
+                        opacity: anim,
+                        child: SlideTransition(
+                          position: Tween(
+                            begin: const Offset(0.12, 0),
+                            end: Offset.zero,
+                          ).animate(anim),
+                          child: child,
+                        ),
                       ),
-                      project: project,
+                      child: TasksView(
+                        key: _tasksKeys.putIfAbsent(
+                          project.id,
+                          GlobalKey<TasksViewState>.new,
+                        ),
+                        project: project,
+                      ),
                     ),
                   ),
           ),
@@ -195,7 +212,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               : SlideIn(
                   index: 2,
                   offset: const Offset(0, 1.2),
-                  child: FloatingActionButton(
+                  child: Pressable(
+                    child: FloatingActionButton(
                     key: _addKey,
                     tooltip: 'Nueva tarea',
                     onPressed: () =>
@@ -204,6 +222,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     foregroundColor: AppColors.background,
                     shape: const CircleBorder(),
                     child: const Icon(Icons.add_rounded, size: 32),
+                  ),
                   ),
                 ),
           floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
@@ -254,7 +273,8 @@ class _BottomActions extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: SizedBox(
+                child: Pressable(
+                  child: SizedBox(
                   key: generateKey,
                   height: 52,
                   child: FilledButton.icon(
@@ -268,6 +288,7 @@ class _BottomActions extends StatelessWidget {
                     icon: const Icon(Icons.auto_awesome),
                     label: const Text('Generar prompt'),
                   ),
+                ),
                 ),
               ),
             ],

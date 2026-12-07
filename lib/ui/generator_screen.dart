@@ -25,6 +25,23 @@ class _GeneratorScreenState extends ConsumerState<GeneratorScreen> {
   PromptMode _mode = PromptMode.juntos;
   int _copies = 0;
 
+  /// Al entrar se eligen todas las pendientes y se muestra un aviso breve.
+  bool _preselected = false;
+  bool _showHint = false;
+
+  void _preselect(List<TaskItem> pending) {
+    _preselected = true;
+    _selected.addAll(pending.map((t) => t.id));
+    if (pending.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _showHint = true);
+      Future.delayed(const Duration(milliseconds: 3800), () {
+        if (mounted) setState(() => _showHint = false);
+      });
+    });
+  }
+
   Future<void> _copy(String prompt, List<TaskItem> used) async {
     await Clipboard.setData(ClipboardData(text: prompt));
     setState(() => _copies++);
@@ -33,7 +50,7 @@ class _GeneratorScreenState extends ConsumerState<GeneratorScreen> {
         ?.markSent(widget.project.id, used.map((t) => t.id).toList());
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content: Text('¡Copiado! Pegalo en el chat con Claude.'),
+      content: Text('¡Copiado! Las tareas quedaron como prompteadas.'),
     ));
   }
 
@@ -52,6 +69,9 @@ class _GeneratorScreenState extends ConsumerState<GeneratorScreen> {
     final pending = ordered
         .where((t) => t.isPunctual && !t.done && !t.draft)
         .toList();
+    if (!_preselected && ref.watch(tasksProvider(project.id)).hasValue) {
+      _preselect(pending);
+    }
     final chosen = pending.where((t) => _selected.contains(t.id)).toList();
     final generals = <TaskItem>[];
     for (final t in chosen) {
@@ -128,7 +148,9 @@ class _GeneratorScreenState extends ConsumerState<GeneratorScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('Prompt · ${project.name}')),
       body: AnimatedBackdrop(
-        child: ListView(
+        child: Stack(
+          children: [
+            ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
           children: [
             const SectionLabel('1. Elegí el modo'),
@@ -225,20 +247,12 @@ class _GeneratorScreenState extends ConsumerState<GeneratorScreen> {
                         key: ValueKey('empty'),
                         style: TextStyle(color: AppColors.textMuted),
                       )
-                    : SelectableText(
-                        prompt,
-                        key: const ValueKey('prompt'),
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 13.5,
-                          height: 1.5,
-                          color: AppColors.blue100,
-                        ),
-                      ),
+                    : _TypewriterText(prompt, key: const ValueKey('prompt')),
               ),
             ),
             const SizedBox(height: 16),
-            GoldShimmer(
+            Pressable(
+              child: GoldShimmer(
               trigger: _copies,
               child: SizedBox(
                 height: 54,
@@ -258,14 +272,91 @@ class _GeneratorScreenState extends ConsumerState<GeneratorScreen> {
                 ),
               ),
             ),
+            ),
             const SizedBox(height: 8),
             const Text(
-              'Al copiar, las tareas quedan marcadas como enviadas. '
-              'Las completás vos cuando estén hechas.',
+              'Al copiar, las tareas quedan como prompteadas (casi '
+              'completadas). Las completás vos cuando estén hechas.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: AppColors.textMuted),
             ),
           ],
+        ),
+            // Aviso breve que baja desde arriba y se va solo.
+            Positioned(
+              left: 16,
+              right: 16,
+              top: 8,
+              child: IgnorePointer(
+                ignoring: !_showHint,
+                child: AnimatedSlide(
+                  offset: _showHint ? Offset.zero : const Offset(0, -1.5),
+                  duration: AppDurations.slow,
+                  curve: Curves.easeOutBack,
+                  child: AnimatedOpacity(
+                    opacity: _showHint ? 1 : 0,
+                    duration: AppDurations.normal,
+                    child: GestureDetector(
+                      onTap: () => setState(() => _showHint = false),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceHigh,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppColors.gold),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.gold.withValues(alpha: 0.25),
+                              blurRadius: 20,
+                            ),
+                          ],
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(Icons.touch_app_outlined,
+                                color: AppColors.gold),
+                            SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Elegí las tareas que querés incluir en el '
+                                'prompt. Ya están todas marcadas.',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// El prompt se "escribe" de a poco cada vez que cambia.
+class _TypewriterText extends StatelessWidget {
+  const _TypewriterText(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ms = (text.length * 4).clamp(250, 900);
+    return TweenAnimationBuilder<int>(
+      key: ValueKey(text),
+      tween: IntTween(begin: 0, end: text.length),
+      duration: Duration(milliseconds: ms),
+      curve: Curves.easeOut,
+      builder: (_, n, _) => SelectableText(
+        text.substring(0, n),
+        style: const TextStyle(
+          fontFamily: 'monospace',
+          fontSize: 13.5,
+          height: 1.5,
+          color: AppColors.blue100,
         ),
       ),
     );

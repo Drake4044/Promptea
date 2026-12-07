@@ -8,6 +8,7 @@ import '../data/firestore_store.dart';
 import '../data/local_store.dart';
 import '../models/project.dart';
 import '../models/task_item.dart';
+import '../ui/widgets.dart' show EntryStyle;
 
 /// Login: Google + Firebase, o modo local según lib/config.dart.
 final authServiceProvider = Provider<AuthService>(
@@ -83,3 +84,28 @@ final currentProjectProvider = Provider<Project?>((ref) {
   }
   return projects.first;
 });
+
+/// Animación con la que entran las tareas. Se guarda en el dispositivo
+/// y se cambia desde el menú lateral, para comparar estilos.
+class ListAnimation extends Notifier<EntryStyle> {
+  static const _key = 'promptea.listAnimation';
+
+  @override
+  EntryStyle build() {
+    Future(() async {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_key);
+      final style = EntryStyle.values.where((s) => s.name == saved);
+      if (ref.mounted && style.isNotEmpty) state = style.first;
+    });
+    return EntryStyle.pop;
+  }
+
+  void set(EntryStyle style) {
+    state = style;
+    SharedPreferences.getInstance().then((p) => p.setString(_key, style.name));
+  }
+}
+
+final listAnimationProvider =
+    NotifierProvider<ListAnimation, EntryStyle>(ListAnimation.new);

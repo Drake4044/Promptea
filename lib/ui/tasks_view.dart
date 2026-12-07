@@ -29,7 +29,14 @@ class TasksView extends ConsumerStatefulWidget {
 
 class TasksViewState extends ConsumerState<TasksView> {
   final Set<String> _expanded = {};
-  final Map<String, GlobalKey> _itemKeys = {};
+
+  /// Tareas que ya hicieron su animación de entrada. Así no se repite
+  /// (por ejemplo, en la copia que se ve al arrastrar una tarea).
+  final Set<String> _seen = {};
+
+  /// Solo la tarea a la que "¿Qué sigo?" tiene que bajar lleva esta llave.
+  final _scrollKey = GlobalKey();
+  String? _scrollTargetId;
   String? _highlightId;
   Timer? _highlightTimer;
   bool _showDone = false;
@@ -38,7 +45,7 @@ class TasksViewState extends ConsumerState<TasksView> {
   /// pantalla, sin esperar a que se guarde. Así no parpadea.
   final Map<String, int> _orderOverride = {};
 
-  GlobalKey _keyFor(String id) => _itemKeys.putIfAbsent(id, GlobalKey.new);
+  Key? _keyFor(String id) => id == _scrollTargetId ? _scrollKey : null;
 
   @override
   void dispose() {
@@ -127,17 +134,19 @@ class TasksViewState extends ConsumerState<TasksView> {
     setState(() {
       if (next.parentId != null) _expanded.add(next.parentId!);
       _highlightId = next.id;
+      _scrollTargetId = next.id;
     });
-    Future.delayed(AppDurations.normal, () {
-      final ctx = _itemKeys[next.id]?.currentContext;
+    Future.delayed(AppDurations.normal, () async {
+      final ctx = _scrollKey.currentContext;
       if (ctx != null && ctx.mounted) {
-        Scrollable.ensureVisible(
+        await Scrollable.ensureVisible(
           ctx,
           duration: AppDurations.slow,
           curve: Curves.easeOutCubic,
           alignment: 0.3,
         );
       }
+      if (mounted) setState(() => _scrollTargetId = null);
     });
     _highlightTimer?.cancel();
     _highlightTimer = Timer(const Duration(milliseconds: 2600), () {
@@ -216,6 +225,8 @@ class TasksViewState extends ConsumerState<TasksView> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: SlideIn(
                   index: i,
+                  style: ref.read(listAnimationProvider),
+                  animate: _seen.add(t.id),
                   child: t.isGeneral
                       ? _generalCard(t, all, dragIndex: i)
                       : _taskTile(t, all, dragIndex: i),
@@ -290,14 +301,54 @@ class TasksViewState extends ConsumerState<TasksView> {
         ),
       );
 
+  /// Caja de una tarea: misma forma y color para generales y puntuales.
+  BoxDecoration _box({
+    required bool draft,
+    required bool done,
+    required bool highlighted,
+    bool open = false,
+  }) {
+    return BoxDecoration(
+      // Borrador: caja oscura y casi transparente (no está terminada).
+      color: draft
+          ? Colors.black.withValues(alpha: 0.35)
+          : AppColors.surfaceHigh.withValues(alpha: done ? 0.5 : 1),
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(
+        color: highlighted
+            ? AppColors.gold
+            : draft
+                ? AppColors.textMuted.withValues(alpha: 0.35)
+                : (open ? AppColors.blue700 : AppColors.border),
+        width: highlighted ? 1.6 : 1,
+      ),
+      boxShadow: highlighted
+          ? [
+              BoxShadow(
+                color: AppColors.gold.withValues(alpha: 0.35),
+                blurRadius: 18,
+              ),
+            ]
+          : null,
+    );
+  }
+
+  TextStyle _titleStyle({required bool muted, bool italic = false, Color? color}) =>
+      TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w500,
+        fontStyle: italic ? FontStyle.italic : null,
+        color: muted ? AppColors.textMuted : (color ?? AppColors.text),
+      );
+
   Widget _generalCard(TaskItem g, List<TaskItem> all, {int? dragIndex}) {
     final children = all.where((c) => c.parentId == g.id).toList()
       ..sort(_byOrder);
     final pendingKids = children.where((c) => !c.done).toList();
     final doneKids = children.where((c) => c.done).toList();
     final countable = children.where((c) => !c.draft).length;
+    final doneCountable = doneKids.where((c) => !c.draft).length;
     final open = _expanded.contains(g.id);
-    final highlighted = _highlightId == g.id;
 
     return _Swipeable(
       task: g,
@@ -306,17 +357,11 @@ class TasksViewState extends ConsumerState<TasksView> {
       child: AnimatedContainer(
         key: _keyFor(g.id),
         duration: AppDurations.normal,
-        decoration: BoxDecoration(
-          color: g.draft
-              ? Colors.black.withValues(alpha: 0.35)
-              : AppColors.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: highlighted
-                ? AppColors.gold
-                : (open ? AppColors.blue700 : AppColors.border),
-            width: highlighted ? 1.6 : 1,
-          ),
+        decoration: _box(
+          draft: g.draft,
+          done: g.done,
+          highlighted: _highlightId == g.id,
+          open: open,
         ),
         child: Column(
           children: [
@@ -327,56 +372,55 @@ class TasksViewState extends ConsumerState<TasksView> {
               }),
               // Mantener apretado: editar la tarea general.
               onLongPress: () => _openEditor(task: g),
-              child: Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: Row(
-                  children: [
-                    AnimatedRotation(
-                      turns: open ? 0.25 : 0,
-                      duration: AppDurations.normal,
-                      curve: Curves.easeOutBack,
-                      child: const Padding(
-                        padding: EdgeInsets.all(8),
-                        child: Icon(Icons.chevron_right, color: AppColors.gold),
-                      ),
+              child: Row(
+                children: [
+                  AnimatedRotation(
+                    turns: open ? 0.25 : 0,
+                    duration: AppDurations.normal,
+                    curve: Curves.easeOutBack,
+                    child: const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Icon(Icons.chevron_right,
+                          size: 22, color: AppColors.gold),
                     ),
-                    Expanded(
-                      child: Text(
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: StrikeText(
                         g.draft ? '${g.title} · borrador' : g.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          fontStyle: g.draft ? FontStyle.italic : null,
-                          color: g.done || g.draft
-                              ? AppColors.textMuted
-                              : AppColors.text,
-                          decoration:
-                              g.done ? TextDecoration.lineThrough : null,
+                        struck: g.done,
+                        style: _titleStyle(
+                          muted: g.done || g.draft,
+                          italic: g.draft,
                         ),
                       ),
                     ),
-                    if (countable > 0)
-                      Text(
-                        '${doneKids.where((c) => !c.draft).length}/$countable',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textMuted,
+                  ),
+                  if (countable > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: AnimatedSwitcher(
+                        duration: AppDurations.normal,
+                        transitionBuilder: (child, anim) => ScaleTransition(
+                          scale: anim,
+                          child: child,
+                        ),
+                        child: Text(
+                          '$doneCountable/$countable',
+                          key: ValueKey('$doneCountable/$countable'),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.gold,
+                          ),
                         ),
                       ),
-                    IconButton(
-                      tooltip: 'Agregar subtarea',
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.add, color: AppColors.blue300),
-                      onPressed: () => _openEditor(parentId: g.id),
                     ),
-                    if (dragIndex != null)
-                      _handle(dragIndex)
-                    else
-                      const SizedBox(width: 12),
-                  ],
-                ),
+                  if (dragIndex != null)
+                    _handle(dragIndex)
+                  else
+                    const SizedBox(width: 14),
+                ],
               ),
             ),
             AnimatedSize(
@@ -386,15 +430,9 @@ class TasksViewState extends ConsumerState<TasksView> {
               child: !open
                   ? const SizedBox(width: double.infinity)
                   : Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
                       child: Column(
                         children: [
-                          if (children.isEmpty)
-                            TextButton.icon(
-                              onPressed: () => _openEditor(parentId: g.id),
-                              icon: const Icon(Icons.add),
-                              label: const Text('Agregar subtarea'),
-                            ),
                           ReorderableListView.builder(
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
@@ -422,6 +460,17 @@ class TasksViewState extends ConsumerState<TasksView> {
                               padding: const EdgeInsets.only(top: 6),
                               child: _taskTile(c, all),
                             ),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: () => _openEditor(parentId: g.id),
+                              icon: const Icon(Icons.add, size: 18),
+                              label: const Text('Subtarea'),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.blue300,
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -433,8 +482,9 @@ class TasksViewState extends ConsumerState<TasksView> {
   }
 
   Widget _taskTile(TaskItem t, List<TaskItem> all, {int? dragIndex}) {
-    final highlighted = _highlightId == t.id;
     final draft = t.draft;
+    // "Prompteada": ya se mandó a Claude, pero todavía no está completada.
+    final prompted = t.sent && !t.done && !draft;
     final dotColor = draft
         ? AppColors.textMuted
         : (t.kind == TaskKind.error ? AppColors.gold : AppColors.blue300);
@@ -446,28 +496,10 @@ class TasksViewState extends ConsumerState<TasksView> {
       child: AnimatedContainer(
         key: _keyFor(t.id),
         duration: AppDurations.normal,
-        decoration: BoxDecoration(
-          // Borrador: caja oscura y casi transparente (no está terminada).
-          color: draft
-              ? Colors.black.withValues(alpha: 0.35)
-              : AppColors.surfaceHigh.withValues(alpha: t.done ? 0.5 : 1),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: highlighted
-                ? AppColors.gold
-                : (draft
-                    ? AppColors.textMuted.withValues(alpha: 0.35)
-                    : AppColors.border),
-            width: highlighted ? 1.6 : 1,
-          ),
-          boxShadow: highlighted
-              ? [
-                  BoxShadow(
-                    color: AppColors.gold.withValues(alpha: 0.35),
-                    blurRadius: 18,
-                  ),
-                ]
-              : null,
+        decoration: _box(
+          draft: draft,
+          done: t.done,
+          highlighted: _highlightId == t.id,
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -481,7 +513,14 @@ class TasksViewState extends ConsumerState<TasksView> {
                       color: AppColors.textMuted, size: 22),
                 )
               else
-                _CheckCircle(done: t.done, onTap: () => _toggleDone(t)),
+                SparkBurst(
+                  trigger: t.done,
+                  child: _CheckCircle(
+                    done: t.done,
+                    prompted: prompted,
+                    onTap: () => _toggleDone(t),
+                  ),
+                ),
               Container(
                 width: 7,
                 height: 7,
@@ -494,28 +533,42 @@ class TasksViewState extends ConsumerState<TasksView> {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: Text(
+                  child: StrikeText(
                     draft ? '${t.title} · borrador' : t.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      fontStyle: draft ? FontStyle.italic : null,
-                      color: t.done || draft
-                          ? AppColors.textMuted
-                          : AppColors.text,
-                      decoration: t.done ? TextDecoration.lineThrough : null,
+                    struck: t.done,
+                    style: _titleStyle(
+                      muted: t.done || draft,
+                      italic: draft,
+                      color: prompted ? AppColors.blue100 : null,
                     ),
                   ),
                 ),
               ),
-              if (t.sent && !t.done)
-                const Tooltip(
-                  message: 'Ya se usó en un prompt',
-                  child: Icon(Icons.send_rounded,
-                      size: 14, color: AppColors.goldDeep),
+              AnimatedSwitcher(
+                duration: AppDurations.normal,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: SizeTransition(
+                    sizeFactor: anim,
+                    axis: Axis.horizontal,
+                    child: child,
+                  ),
                 ),
+                child: prompted
+                    ? const Padding(
+                        key: ValueKey('prompted'),
+                        padding: EdgeInsets.only(left: 6),
+                        child: Text(
+                          'prompteada',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppColors.gold,
+                            fontStyle: FontStyle.italic,
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(key: ValueKey('none')),
+              ),
               if (dragIndex != null)
                 _handle(dragIndex)
               else
@@ -595,9 +648,16 @@ class _Swipeable extends StatelessWidget {
 }
 
 /// Círculo para tildar, con rebote al completar.
+/// Pendiente: aro gris. Prompteada: aro dorado con un punto adentro
+/// (casi completada). Completada: círculo dorado con tilde.
 class _CheckCircle extends StatelessWidget {
-  const _CheckCircle({required this.done, required this.onTap});
+  const _CheckCircle({
+    required this.done,
+    required this.onTap,
+    this.prompted = false,
+  });
   final bool done;
+  final bool prompted;
   final VoidCallback onTap;
 
   @override
@@ -605,7 +665,7 @@ class _CheckCircle extends StatelessWidget {
     return IconButton(
       onPressed: onTap,
       icon: TweenAnimationBuilder<double>(
-        key: ValueKey(done),
+        key: ValueKey('$done-$prompted'),
         tween: Tween(begin: 0.6, end: 1),
         duration: AppDurations.slow,
         curve: Curves.elasticOut,
@@ -619,13 +679,23 @@ class _CheckCircle extends StatelessWidget {
             shape: BoxShape.circle,
             color: done ? AppColors.gold : Colors.transparent,
             border: Border.all(
-              color: done ? AppColors.gold : AppColors.textMuted,
+              color: done || prompted ? AppColors.gold : AppColors.textMuted,
               width: 2,
             ),
           ),
+          alignment: Alignment.center,
           child: done
               ? const Icon(Icons.check, size: 14, color: AppColors.background)
-              : null,
+              : prompted
+                  ? Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.gold,
+                      ),
+                    )
+                  : null,
         ),
       ),
     );
@@ -646,22 +716,7 @@ class _Progress extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
       child: Row(
         children: [
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(end: value),
-                duration: const Duration(milliseconds: 900),
-                curve: Curves.easeOutCubic,
-                builder: (_, v, _) => LinearProgressIndicator(
-                  value: v,
-                  minHeight: 4,
-                  backgroundColor: AppColors.border,
-                  color: AppColors.gold,
-                ),
-              ),
-            ),
-          ),
+          Expanded(child: GlowProgress(value: value)),
           const SizedBox(width: 12),
           Text(
             '$done/$total',

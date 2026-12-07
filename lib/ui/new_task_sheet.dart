@@ -7,6 +7,7 @@ import '../models/task_item.dart';
 import '../state/providers.dart';
 import '../theme/app_theme.dart';
 import 'feedback.dart';
+import 'widgets.dart';
 
 /// Abre el modal para crear una tarea en 4 pasos:
 /// 1. Tipo  2. Título  3. Qué cambiar / datos del error  4. Opcionales.
@@ -19,13 +20,31 @@ Future<void> showNewTaskSheet(
   String? parentId,
 }) async {
   final form = _TaskForm(parentId: parentId);
-  final created = await showModalBottomSheet<bool>(
+  // Modal fijo en la parte de arriba de la pantalla: al abrirse el
+  // teclado no se mueve ni queda tapado; solo se achica si hace falta.
+  final created = await showGeneralDialog<bool>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.55),
-    builder: (_) => _NewTaskSheet(project: project, form: form),
+    barrierDismissible: true,
+    barrierLabel: 'Cerrar',
+    barrierColor: Colors.black.withValues(alpha: 0.6),
+    transitionDuration: AppDurations.normal,
+    pageBuilder: (_, _, _) => _NewTaskSheet(project: project, form: form),
+    transitionBuilder: (_, animation, _, child) {
+      final curved =
+          CurvedAnimation(parent: animation, curve: Curves.easeOutBack);
+      return FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween(begin: const Offset(0, -0.06), end: Offset.zero)
+              .animate(curved),
+          child: ScaleTransition(
+            scale: Tween(begin: 0.92, end: 1.0).animate(curved),
+            alignment: Alignment.topCenter,
+            child: child,
+          ),
+        ),
+      );
+    },
   );
 
   final store = ref.read(storeProvider);
@@ -226,19 +245,28 @@ class _NewTaskSheetState extends ConsumerState<_NewTaskSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    return AnimatedPadding(
-      duration: AppDurations.fast,
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          border: Border(top: BorderSide(color: AppColors.goldDeep)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Column(
+    final media = MediaQuery.of(context);
+    final top = media.padding.top + 24;
+    // Alto disponible arriba del teclado. El modal queda anclado arriba y
+    // solo se achica (sin saltos) cuando aparece el teclado.
+    final maxHeight =
+        media.size.height - media.viewInsets.bottom - top - 16;
+    return Align(
+      alignment: Alignment.topCenter,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(14, top, 14, 0),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: 480, maxHeight: maxHeight),
+          child: Material(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(26),
+            clipBehavior: Clip.antiAlias,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(color: AppColors.goldDeep, width: 0.8),
+              ),
+              child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               _header(),
@@ -277,6 +305,8 @@ class _NewTaskSheetState extends ConsumerState<_NewTaskSheet> {
               _footer(),
             ],
           ),
+            ),
+          ),
         ),
       ),
     );
@@ -284,18 +314,9 @@ class _NewTaskSheetState extends ConsumerState<_NewTaskSheet> {
 
   Widget _header() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 8, 6),
+      padding: const EdgeInsets.fromLTRB(20, 8, 8, 4),
       child: Column(
         children: [
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: AppColors.border,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(height: 10),
           Row(
             children: [
               const Text(
@@ -489,7 +510,7 @@ class _NewTaskSheetState extends ConsumerState<_NewTaskSheet> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _question('¿Algo más?', 'Opcional. Si no, tocá ✓ y listo.'),
+            _question('¿Algo más?', 'Opcional. Si no, tocá Crear tarea.'),
             if (generals.isNotEmpty) ...[
               DropdownButtonFormField<String?>(
                 initialValue: parentValue,
@@ -559,9 +580,10 @@ class _NewTaskSheetState extends ConsumerState<_NewTaskSheet> {
     }
   }
 
-  /// Botones siempre arriba del teclado: atrás, siguiente y ✓ crear.
+  /// Botones al pie del modal, justo arriba del teclado:
+  /// en los pasos intermedios solo "Siguiente"; en el último, "Crear tarea".
   Widget _footer() {
-    final canCreate = _step >= 1;
+    if (_step == 0) return const SizedBox(height: 12);
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
       decoration: const BoxDecoration(
@@ -569,49 +591,59 @@ class _NewTaskSheetState extends ConsumerState<_NewTaskSheet> {
       ),
       child: Row(
         children: [
-          if (_step > 0)
-            IconButton(
-              tooltip: 'Atrás',
-              icon: const Icon(Icons.arrow_back),
-              onPressed: () => _goTo(_step - 1),
-            ),
+          IconButton(
+            tooltip: 'Atrás',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => _goTo(_step - 1),
+          ),
           const Spacer(),
-          if (_step > 0 && !_isLast)
-            Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: FilledButton.icon(
-                onPressed: _next,
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.surfaceHigh,
-                  foregroundColor: AppColors.text,
-                ),
-                icon: const Icon(Icons.arrow_forward),
-                label: const Text('Siguiente'),
-              ),
-            ),
-          AnimatedScale(
-            scale: canCreate ? 1 : 0,
+          AnimatedSwitcher(
             duration: AppDurations.normal,
-            curve: Curves.easeOutBack,
-            child: SizedBox(
-              height: 56,
-              child: FilledButton.icon(
-                onPressed: canCreate ? _create : null,
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.gold,
-                  foregroundColor: AppColors.background,
-                  padding: const EdgeInsets.symmetric(horizontal: 22),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-                ),
-                icon: const Icon(Icons.check_rounded, size: 26),
-                label: Text(
-                  _isLast ? 'Crear tarea' : 'Crear',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
+            transitionBuilder: (child, anim) => ScaleTransition(
+              scale: CurvedAnimation(parent: anim, curve: Curves.easeOutBack),
+              child: FadeTransition(opacity: anim, child: child),
             ),
+            child: _isLast
+                ? Pressable(
+                    key: const ValueKey('create'),
+                    child: SizedBox(
+                      height: 56,
+                      child: FilledButton.icon(
+                        onPressed: _create,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.gold,
+                          foregroundColor: AppColors.background,
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(28),
+                          ),
+                        ),
+                        icon: const Icon(Icons.check_rounded, size: 26),
+                        label: const Text(
+                          'Crear tarea',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                  )
+                : Pressable(
+                    key: const ValueKey('next'),
+                    child: SizedBox(
+                      height: 52,
+                      child: FilledButton.icon(
+                        onPressed: _next,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.blue500,
+                          padding: const EdgeInsets.symmetric(horizontal: 22),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(26),
+                          ),
+                        ),
+                        icon: const Icon(Icons.arrow_forward),
+                        label: const Text('Siguiente'),
+                      ),
+                    ),
+                  ),
           ),
         ],
       ),

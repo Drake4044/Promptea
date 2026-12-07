@@ -117,6 +117,43 @@ class ProjectDrawer extends ConsumerWidget {
               ),
             ),
             const Divider(height: 24),
+            // Para probar cómo entran las tareas y quedarse con la que guste.
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Animación de la lista',
+                      style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                    ),
+                  ),
+                  SegmentedButton<EntryStyle>(
+                    showSelectedIcon: false,
+                    style: SegmentedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      selectedBackgroundColor: AppColors.blue700,
+                      selectedForegroundColor: Colors.white,
+                    ),
+                    segments: const [
+                      ButtonSegment(value: EntryStyle.pop, label: Text('Pop')),
+                      ButtonSegment(
+                        value: EntryStyle.slideRight,
+                        label: Text('Deslizar'),
+                      ),
+                    ],
+                    selected: {
+                      ref.watch(listAnimationProvider) == EntryStyle.slideRight
+                          ? EntryStyle.slideRight
+                          : EntryStyle.pop,
+                    },
+                    onSelectionChanged: (s) =>
+                        ref.read(listAnimationProvider.notifier).set(s.first),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 4),
             ListTile(
               leading: const Icon(Icons.school_outlined, color: AppColors.gold),
               title: const Text('Ver tutorial'),
