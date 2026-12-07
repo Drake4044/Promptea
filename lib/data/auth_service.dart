@@ -76,9 +76,14 @@ class FirebaseAuthService implements AuthService {
       _googleReady = true;
     }
 
-    // Si el usuario cierra el selector, authenticate() lanza un error
-    // (GoogleSignInException) que muestra la pantalla de login.
-    final GoogleSignInAccount? account = await google.authenticate();
+    final GoogleSignInAccount? account;
+    try {
+      account = await google.authenticate();
+    } on GoogleSignInException catch (e) {
+      // Cerrar el selector de cuentas no es un error: no se muestra nada.
+      if (e.code == GoogleSignInExceptionCode.canceled) return;
+      rethrow;
+    }
     if (account == null) return;
     final idToken = account.authentication.idToken;
     if (idToken == null) {
