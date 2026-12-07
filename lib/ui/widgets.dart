@@ -77,6 +77,9 @@ class _BackdropPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Sin tamaño no hay nada que dibujar (y el paso del ciclo de abajo
+    // sería 0: la app se congelaría).
+    if (size.width < 1 || size.height < 1) return;
     canvas.drawRect(Offset.zero & size, Paint()..color = AppColors.background);
     final a = t * 2 * math.pi;
     final w = size.width;
@@ -86,9 +89,11 @@ class _BackdropPainter extends CustomPainter {
     void wave(double baseY, double amp, double phase, double speed,
         Color color, double thickness) {
       final path = Path()..moveTo(0, h);
-      for (var x = 0.0; x <= w; x += w / 24) {
+      // 25 puntos fijos: el ciclo siempre termina, mida lo que mida.
+      for (var i = 0; i <= 24; i++) {
+        final x = w * i / 24;
         final y = baseY * h +
-            amp * h * math.sin(x / w * 2 * math.pi + a * speed + phase);
+            amp * h * math.sin(i / 24 * 2 * math.pi + a * speed + phase);
         path.lineTo(x, y);
       }
       path
