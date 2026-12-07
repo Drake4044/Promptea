@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/errors.dart';
 import '../data/migration.dart';
 import '../state/providers.dart';
 import '../theme/app_theme.dart';
@@ -43,13 +44,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final user = ref.read(userProvider).value;
     final store = ref.read(storeProvider);
     if (user != null && !user.isLocal && store != null) {
-      final count = await migrateLocalToCloud(store, user.uid);
-      if (count > 0 && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(count == 1
-              ? 'Subimos tu proyecto a tu cuenta.'
-              : 'Subimos tus $count proyectos a tu cuenta.'),
-        ));
+      try {
+        final count = await migrateLocalToCloud(store, user.uid);
+        if (count > 0 && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(count == 1
+                ? 'Subimos tu proyecto a tu cuenta.'
+                : 'Subimos tus $count proyectos a tu cuenta.'),
+          ));
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            duration: const Duration(seconds: 8),
+            content: Text(
+              'No se pudieron subir tus proyectos del celular a tu cuenta '
+              '(${friendlyError(e)}). Se vuelve a intentar la próxima vez '
+              'que abras la app.',
+            ),
+          ));
+        }
       }
     }
     if (await tutorialSeen()) return;

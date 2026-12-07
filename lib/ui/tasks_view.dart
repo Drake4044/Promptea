@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/app_store.dart';
+import '../data/errors.dart';
 import '../models/project.dart';
 import '../models/task_item.dart';
 import '../prompt/next_task.dart';
@@ -159,7 +160,24 @@ class TasksViewState extends ConsumerState<TasksView> {
     final async = ref.watch(tasksProvider(widget.project.id));
     return async.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Error: $e')),
+      error: (e, _) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off_rounded,
+                  size: 48, color: AppColors.gold),
+              const SizedBox(height: 12),
+              Text(
+                'No se pudieron cargar las tareas: ${friendlyError(e)}.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.textMuted),
+              ),
+            ],
+          ),
+        ),
+      ),
       data: (all) {
         // Cuando lo guardado ya coincide con el orden optimista, se suelta.
         _orderOverride.removeWhere((id, order) =>

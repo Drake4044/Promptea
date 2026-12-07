@@ -29,6 +29,26 @@ class FirestoreStore implements AppStore {
   CollectionReference<Map<String, dynamic>> _tasks(String projectId) =>
       _projects.doc(projectId).collection('tasks');
 
+  /// Sube muchos proyectos y tareas juntos y ESPERA la confirmación de la
+  /// nube (a diferencia del resto, que no espera). Si Firestore lo rechaza
+  /// (por ejemplo, por las reglas) o no hay conexión, lanza un error.
+  Future<void> importAll(List<Project> projects, List<TaskItem> tasks) async {
+    final writes = <void Function(WriteBatch)>[
+      for (final p in projects)
+        (b) => b.set(_projects.doc(p.id), p.toMap()),
+      for (final t in tasks)
+        (b) => b.set(_tasks(t.projectId).doc(t.id), t.toMap()),
+    ];
+    // Firestore acepta hasta 500 escrituras por lote.
+    for (var i = 0; i < writes.length; i += 400) {
+      final batch = _db.batch();
+      for (final w in writes.skip(i).take(400)) {
+        w(batch);
+      }
+      await batch.commit().timeout(const Duration(seconds: 20));
+    }
+  }
+
   @override
   Stream<List<Project>> watchProjects() {
     return _projects.orderBy('order').snapshots().map(
