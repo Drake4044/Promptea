@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'state/providers.dart';
 import 'theme/app_theme.dart';
 import 'ui/home_screen.dart';
+import 'ui/intro_overlay.dart';
 import 'ui/login_screen.dart';
 import 'ui/widgets.dart';
 
@@ -16,6 +17,9 @@ class PrompteaApp extends StatelessWidget {
       title: 'Promptea',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
+      // Animación de entrada encima de todo, solo al abrir la app.
+      builder: (context, child) =>
+          IntroOverlay(child: child ?? const SizedBox.shrink()),
       home: const _AuthGate(),
     );
   }

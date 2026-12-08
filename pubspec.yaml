@@ -20,6 +20,35 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+  flutter_native_splash: ^2.4.8
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/branding/logo.png
+
+# Ícono de la app (se genera con: dart run flutter_launcher_icons)
+flutter_launcher_icons:
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  image_path: assets/branding/logo.png
+  adaptive_icon_background: "#05070D"
+  adaptive_icon_foreground: assets/branding/logo.png
+  adaptive_icon_foreground_inset: 20
+  web:
+    generate: true
+    image_path: assets/branding/logo.png
+    background_color: "#05070D"
+    theme_color: "#05070D"
+
+# Pantalla de carga nativa (se genera con: dart run flutter_native_splash:create)
+# Mismo fondo que la app, así el paso a la animación de Flutter no se nota.
+flutter_native_splash:
+  color: "#05070D"
+  image: assets/branding/splash.png
+  android_12:
+    color: "#05070D"
+    image: assets/branding/splash.png
+  web: false

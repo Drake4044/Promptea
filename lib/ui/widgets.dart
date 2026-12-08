@@ -268,7 +268,7 @@ class _GoldShimmerState extends State<GoldShimmer>
   }
 }
 
-/// Logo de Promptea: una "P" con aro dorado que late suave.
+/// Logo de Promptea (insignia <•••>) con un brillo dorado que late suave.
 class PrompteaLogo extends StatefulWidget {
   const PrompteaLogo({super.key, this.size = 88});
   final double size;
@@ -300,32 +300,16 @@ class _PrompteaLogoState extends State<PrompteaLogo>
         height: s,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [AppColors.blue500, AppColors.blue900],
-          ),
-          border: Border.all(color: AppColors.gold, width: 2),
           boxShadow: [
             BoxShadow(
-              color: AppColors.gold.withValues(alpha: 0.15 + 0.3 * _c.value),
-              blurRadius: 18 + 14 * _c.value,
-            ),
-            BoxShadow(
-              color: AppColors.blue500.withValues(alpha: 0.35),
-              blurRadius: 40,
+              color: AppColors.gold.withValues(alpha: 0.08 + 0.22 * _c.value),
+              blurRadius: s * (0.3 + 0.2 * _c.value),
             ),
           ],
         ),
-        alignment: Alignment.center,
-        child: Text(
-          'P',
-          style: TextStyle(
-            fontSize: s * 0.5,
-            fontWeight: FontWeight.w800,
-            color: Colors.white,
-            height: 1,
-          ),
+        child: Image.asset(
+          'assets/branding/logo.png',
+          filterQuality: FilterQuality.medium,
         ),
       ),
     );
