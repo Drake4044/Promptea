@@ -668,7 +668,7 @@ class _Swipeable extends StatelessWidget {
 /// Círculo para tildar, con rebote al completar.
 /// Pendiente: aro gris. Prompteada: aro dorado con un punto adentro
 /// (casi completada). Completada: círculo dorado con tilde.
-class _CheckCircle extends StatelessWidget {
+class _CheckCircle extends StatefulWidget {
   const _CheckCircle({
     required this.done,
     required this.onTap,
@@ -679,12 +679,32 @@ class _CheckCircle extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_CheckCircle> createState() => _CheckCircleState();
+}
+
+class _CheckCircleState extends State<_CheckCircle> {
+  /// El rebote se hace solo cuando el estado CAMBIA (al tildar), no cuando
+  /// el círculo se vuelve a dibujar: por ejemplo, al soltar una tarea que
+  /// moviste. Eso era el pequeño parpadeo al reordenar.
+  bool _changed = false;
+
+  @override
+  void didUpdateWidget(_CheckCircle old) {
+    super.didUpdateWidget(old);
+    if (old.done != widget.done || old.prompted != widget.prompted) {
+      _changed = true;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final done = widget.done;
+    final prompted = widget.prompted;
     return IconButton(
-      onPressed: onTap,
+      onPressed: widget.onTap,
       icon: TweenAnimationBuilder<double>(
         key: ValueKey('$done-$prompted'),
-        tween: Tween(begin: 0.6, end: 1),
+        tween: Tween(begin: _changed ? 0.6 : 1.0, end: 1.0),
         duration: AppDurations.slow,
         curve: Curves.elasticOut,
         builder: (_, scale, child) =>

@@ -142,6 +142,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       children: [
         Scaffold(
           key: _scaffoldKey,
+          // La pantalla principal no tiene campos de texto: al abrirse el
+          // teclado (en el modal de nueva tarea) el fondo no se mueve.
+          resizeToAvoidBottomInset: false,
           drawer: ProjectDrawer(onShowTutorial: _startTutorial),
           // Zona más ancha para abrir el menú deslizando desde el borde.
           drawerEdgeDragWidth: width < 600 ? 48 : null,
@@ -204,7 +207,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         opacity: anim,
                         child: SlideTransition(
                           position: Tween(
-                            begin: const Offset(0.12, 0),
+                            begin: const Offset(-0.12, 0),
                             end: Offset.zero,
                           ).animate(anim),
                           child: child,

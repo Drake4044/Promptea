@@ -134,8 +134,8 @@ class _BackdropPainter extends CustomPainter {
 /// Estilos de entrada de un elemento.
 /// - [rise]: sube desde abajo con rebote.
 /// - [pop]: aparece creciendo de 90% a 100%.
-/// - [slideRight]: entra deslizándose desde la derecha.
-enum EntryStyle { rise, pop, slideRight }
+/// - [slideLeft]: entra deslizándose desde la izquierda.
+enum EntryStyle { rise, pop, slideLeft }
 
 /// Hace entrar a su hijo con una animación, con un retraso según su
 /// posición en la lista (efecto cascada). Con [animate] en false aparece
@@ -193,8 +193,8 @@ class _SlideInState extends State<SlideIn> with SingleTickerProviderStateMixin {
           ),
           child: widget.child,
         ),
-      EntryStyle.slideRight => SlideTransition(
-          position: Tween(begin: const Offset(0.45, 0), end: Offset.zero)
+      EntryStyle.slideLeft => SlideTransition(
+          position: Tween(begin: const Offset(-0.45, 0), end: Offset.zero)
               .animate(CurvedAnimation(parent: _c, curve: Curves.easeOutCubic)),
           child: widget.child,
         ),

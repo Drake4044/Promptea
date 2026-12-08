@@ -1,11 +1,21 @@
 rules_version = '2';
 
-// Cada usuario solo puede leer y escribir sus propios datos:
-// users/{uid}/projects/{projectId}/tasks/{taskId}
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Cada usuario solo puede leer y escribir sus propios datos:
+    // users/{uid} (perfil) y users/{uid}/projects/... (proyectos y tareas).
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Nombres de usuario únicos: cualquiera con sesión puede ver si un
+    // nombre está tomado, pero solo su dueño puede reservarlo o soltarlo.
+    match /usernames/{name} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if request.auth != null
+        && resource.data.uid == request.auth.uid;
     }
   }
 }

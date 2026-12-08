@@ -56,7 +56,10 @@ class ProjectDrawer extends ConsumerWidget {
                         Text(
                           user == null
                               ? ''
-                              : (user.isLocal ? 'Modo local' : user.name),
+                              : (user.isLocal
+                                  ? 'Modo local'
+                                  : (ref.watch(usernameProvider).value ??
+                                      user.email)),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -138,14 +141,14 @@ class ProjectDrawer extends ConsumerWidget {
                     segments: const [
                       ButtonSegment(value: EntryStyle.pop, label: Text('Pop')),
                       ButtonSegment(
-                        value: EntryStyle.slideRight,
+                        value: EntryStyle.slideLeft,
                         label: Text('Deslizar'),
                       ),
                     ],
                     selected: {
-                      ref.watch(listAnimationProvider) == EntryStyle.slideRight
-                          ? EntryStyle.slideRight
-                          : EntryStyle.pop,
+                      ref.watch(listAnimationProvider) == EntryStyle.pop
+                          ? EntryStyle.pop
+                          : EntryStyle.slideLeft,
                     },
                     onSelectionChanged: (s) =>
                         ref.read(listAnimationProvider.notifier).set(s.first),

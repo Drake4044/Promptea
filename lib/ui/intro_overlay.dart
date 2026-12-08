@@ -7,11 +7,11 @@ import '../theme/app_theme.dart';
 /// Animación de entrada al abrir la app.
 ///
 /// Arranca igual que la pantalla de carga nativa (logo en el centro sobre
-/// el fondo de la app), así el paso no se nota. Después:
+/// el fondo de la app). Después:
 /// 1. el logo late con un brillo dorado,
-/// 2. crece mientras un círculo azul oscuro (el de las ondas del fondo)
-///    se expande hasta cubrir toda la pantalla,
-/// 3. el azul se desvanece y queda la app.
+/// 2. hace zoom hacia la parte azul oscura de la placa, hasta que ese azul
+///    cubre toda la pantalla,
+/// 3. el azul se funde con el fondo de la app y se desvanece.
 class IntroOverlay extends StatefulWidget {
   const IntroOverlay({super.key, required this.child});
   final Widget child;
@@ -24,7 +24,7 @@ class _IntroOverlayState extends State<IntroOverlay>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1900),
+    duration: const Duration(milliseconds: 2100),
   );
   bool _done = false;
 
@@ -56,13 +56,14 @@ class _IntroOverlayState extends State<IntroOverlay>
             child: AnimatedBuilder(
               animation: _c,
               builder: (context, _) {
-                final size = MediaQuery.sizeOf(context);
-                final diagonal =
-                    math.sqrt(size.width * size.width + size.height * size.height);
-                final pulse = math.sin(_part(0, 0.35) * math.pi); // latido
-                final grow = _part(0.35, 0.75, Curves.easeInCubic);
-                final fadeOut = _part(0.75, 1, Curves.easeOut);
-                final logoSize = 150.0 * (1 + 0.08 * pulse + 1.6 * grow);
+                final pulse = math.sin(_part(0, 0.25) * math.pi); // latido
+                // Zoom: arranca suave y acelera (como entrar en el logo).
+                final zoom = _part(0.2, 0.72, Curves.easeInCubic);
+                final scale = 1 + 0.06 * pulse + 59 * zoom;
+                // Red de seguridad: al final del zoom, azul parejo en toda
+                // la pantalla (por si la placa no llega a cubrir un borde).
+                final cover = _part(0.6, 0.72);
+                final fadeOut = _part(0.74, 1, Curves.easeOut);
 
                 return IgnorePointer(
                   ignoring: fadeOut > 0.5,
@@ -74,26 +75,21 @@ class _IntroOverlayState extends State<IntroOverlay>
                         const Positioned.fill(
                           child: ColoredBox(color: AppColors.background),
                         ),
-                        // Círculo azul que crece hasta cubrir la pantalla.
-                        Container(
-                          width: diagonal * grow,
-                          height: diagonal * grow,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: AppColors.blue900,
-                          ),
-                        ),
-                        Opacity(
-                          opacity: (1 - grow * 1.3).clamp(0.0, 1.0),
+                        Transform.scale(
+                          scale: scale,
+                          // Punto azul oscuro de la placa (debajo de los
+                          // símbolos): el zoom entra por ahí.
+                          alignment: const Alignment(-0.14, 0.63),
                           child: Container(
-                            width: logoSize,
-                            height: logoSize,
+                            width: 150,
+                            height: 150,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               boxShadow: [
                                 BoxShadow(
-                                  color: AppColors.gold
-                                      .withValues(alpha: 0.1 + 0.35 * pulse),
+                                  color: AppColors.gold.withValues(
+                                    alpha: (0.1 + 0.35 * pulse) * (1 - zoom),
+                                  ),
                                   blurRadius: 40 + 30 * pulse,
                                 ),
                               ],
@@ -102,6 +98,12 @@ class _IntroOverlayState extends State<IntroOverlay>
                               'assets/branding/logo.png',
                               filterQuality: FilterQuality.medium,
                             ),
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: Opacity(
+                            opacity: cover,
+                            child: const ColoredBox(color: AppColors.blue900),
                           ),
                         ),
                       ],

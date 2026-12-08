@@ -353,6 +353,46 @@ class _NewTaskSheetState extends ConsumerState<_NewTaskSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Desde el paso 3, recordatorio del título que pusiste,
+            // para escribir lo que sigue en base a eso.
+            if (_step >= 2 && f.title.text.trim().isNotEmpty)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.blue900.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: (f.kind == TaskKind.error
+                            ? AppColors.gold
+                            : AppColors.blue300)
+                        .withValues(alpha: 0.6),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      f.kind == TaskKind.error
+                          ? Icons.bug_report_outlined
+                          : Icons.auto_fix_high,
+                      size: 18,
+                      color: f.kind == TaskKind.error
+                          ? AppColors.gold
+                          : AppColors.blue300,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        f.title.text.trim(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             Text(
               text,
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),

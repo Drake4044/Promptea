@@ -98,7 +98,7 @@ class ListAnimation extends Notifier<EntryStyle> {
       final style = EntryStyle.values.where((s) => s.name == saved);
       if (ref.mounted && style.isNotEmpty) state = style.first;
     });
-    return EntryStyle.pop;
+    return EntryStyle.slideLeft;
   }
 
   void set(EntryStyle style) {
@@ -109,3 +109,12 @@ class ListAnimation extends Notifier<EntryStyle> {
 
 final listAnimationProvider =
     NotifierProvider<ListAnimation, EntryStyle>(ListAnimation.new);
+
+/// Nombre de usuario del usuario actual (null = todavía no eligió).
+/// En modo local no hace falta: devuelve 'local'.
+final usernameProvider = StreamProvider<String?>((ref) {
+  final user = ref.watch(userProvider).value;
+  if (user == null) return Stream.value(null);
+  if (user.isLocal) return Stream.value('local');
+  return UsernameService().watch(user.uid);
+});
